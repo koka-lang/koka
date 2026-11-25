@@ -627,13 +627,15 @@ fun fib2(n)
   var y := 1
   repeat(n)
     val y0 = y
-    y := x+y
+    y ::= x+y
     x := y0
   x
 ```
 In contrast to a `val` declaration that binds an immutable value (as in `val y0 = y`),
-a `var` declaration declares a _mutable_ variable, where the `(:=)` operator
-can assign a new value to the variable. Internally, the `var` declarations use
+a `var` declaration declares a _mutable_ variable.
+The `(:=)` operator updates the variable: in `x := e`, the `x` inside `e` is the current value, moved into `e` so it can be updated in place.
+Because of that, `e` must be total, and reading the local variable `x` is an effect, so here we use `y ::= x+y`, where the `(::=)` operator assigns any value to the variable.
+Internally, the `var` declarations use
 a _state_ effect handler which ensures
 that the state has the proper semantics even if resuming multiple times.
 
