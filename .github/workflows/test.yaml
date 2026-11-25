@@ -172,6 +172,12 @@ jobs:
           export KOKA_COMPILER="$(stack path --local-install-root)/bin/koka"
           xvfb-run -a npm test
 
+      # Compile the self-hosted compiler modules (compiler/, pretty/) against this lib/
+      - name: Check self-hosted modules
+        if: matrix.shard == 0 && matrix.target == 'c'
+        shell: bash
+        run: compiler/check.sh
+
   # Compare the test run times of c on ubuntu-24.04-arm against the latest run on dev (see util/test-report.kk)
   report:
     name: Test run-time report (c, ubuntu-24.04-arm)
