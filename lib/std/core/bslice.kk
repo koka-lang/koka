@@ -92,7 +92,7 @@ pub fun truncate( Bslice(b,start,_): bslice ): bslice
 
 // O(1). Drop the first `n` bytes of the slice. Identity for `n<=0`.
 pub fun drop( Bslice(b,start,len) : bslice, n : int ) : bslice
-  val count    = min(n,0)
+  val count    = max(n,0)
   val total    = b.length
   val newstart = clamp(start + count, 0, total)
   val newlen   = clamp(len - count, 0, total - newstart)
