@@ -1,0 +1,3 @@
+timeout: Nothing
+ 
+async/uv-exit-free/main: () -> <std/async/async/async,console,ndet> ()

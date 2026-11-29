@@ -85,8 +85,11 @@ static void* kk_realloc_ctx(void* p, size_t size) {
 static void* kk_calloc_ctx(size_t count, size_t size) {
   return kk_zalloc(count*size, kk_get_context());
 }
+// libuv also frees from its own process destructor (`uv_library_shutdown`), which can run
+// after Koka's context is released; getting the context there would create a new one.
+// `kk_free` does not use its context, so none is requested.
 static void kk_free_ctx(void* p) {
-  kk_free(p, kk_get_context());
+  kk_free(p, NULL);
 }
 static void kk_uv_alloc_init(kk_context_t* _ctx){
   uv_replace_allocator(&kk_malloc_ctx, &kk_realloc_ctx, &kk_calloc_ctx, &kk_free_ctx);

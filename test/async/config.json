@@ -1,4 +1,7 @@
 {
   "flags": "--showtypesigs",
-  "exclude": ["async.*.kk"]
+  "exclude": ["async.*.kk"],
+  "exclude-target": {
+    "wasm": [ ".*" ]
+  }
 }
