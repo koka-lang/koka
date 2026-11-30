@@ -1,0 +1,6 @@
+test/type/wrong/match-guards@kk(7,10): type error: types do not match
+ context : _ -> "oops"
+ term : "oops"
+ inferred type: string
+ expected type: int
+ because : branch has not the same type as previous branches
