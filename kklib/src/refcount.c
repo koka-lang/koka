@@ -160,8 +160,8 @@ static void kk_block_drop_free(kk_block_t* b, kk_context_t* ctx) {
 #define RC_STICKY         (RC_STUCK + 0x10000000)
 #define RC_STICKY_DROP    (RC_STUCK + 0x20000000)
 #define RC_SHARED_UNIQUE  KK_I32(-1)
-#define RC_UNIQUE         KK_I32(1)
-#define RC_PERSISTENT     KK_I32(0)
+#define RC_UNIQUE         KK_RC_UNIQUE
+#define RC_PERSISTENT     KK_RC_PERSISTENT
 
 
 static inline kk_refcount_t kk_atomic_dup(kk_block_t* b) {
@@ -818,7 +818,7 @@ kk_decl_export void kk_box_mark_persistent(kk_box_t v, kk_context_t* ctx) {
   if (rc > RC_PERSISTENT) {
     kk_block_refcount_set(b, RC_PERSISTENT);
   }
-  else if (rc < 0 && rc > RC_STICKY) {
+  else if (kk_refcount_is_thread_shared(rc) && rc > RC_STICKY) {
     kk_block_refcount_set(b, RC_STICKY);
   }
 }
