@@ -105,6 +105,9 @@ static inline bool kk_tag_is_small_block(kk_tag_t tag) {
 //  they overflow into the negative range and in such case we never free the object, see `refcount.c`)
 typedef int32_t kk_refcount_t;
 
+#define KK_RC_UNIQUE      KK_I32(1)   // a unique reference
+#define KK_RC_PERSISTENT  KK_I32(0)   // never counted or freed (and not thread shared)
+
 // Are there (possibly) references from other threads? (includes static variables)
 static inline bool kk_refcount_is_thread_shared(kk_refcount_t rc) {
   return (rc < 0);
@@ -112,17 +115,17 @@ static inline bool kk_refcount_is_thread_shared(kk_refcount_t rc) {
 
 // Is the object persistent, or are there (possibly) references from other threads? (includes static variables)
 static inline bool kk_refcount_is_persistent_or_thread_shared(kk_refcount_t rc) {
-  return (rc <= 0);
+  return (rc <= KK_RC_PERSISTENT);
 }
 
 // Is the reference unique or persistent, or are there (possibly) references from other threads? (includes static variables)
 static inline bool kk_refcount_is_unique_or_thread_shared(kk_refcount_t rc) {
-  return (rc <= 1);
+  return (rc <= KK_RC_UNIQUE);
 }
 
 // Increment a positive reference count. To avoid UB on overflow, use unsigned addition.
 static inline kk_refcount_t kk_refcount_inc(kk_refcount_t rc) {
-  kk_assert_internal(rc > 0);
+  kk_assert_internal(rc >= KK_RC_UNIQUE);
   return (kk_refcount_t)((uint32_t)rc + 1);
 }
 
@@ -148,14 +151,14 @@ typedef struct kk_header_s {
 typedef uint64_t kk_uint_header_t;  // unsigned int of sizeof(kk_header_t)
 
 #define KK_SCAN_FSIZE_MAX (0xFF)
-#define KK_HEADER(scan_fsize,fidx,tag)    { scan_fsize, fidx, tag, KK_ATOMIC_VAR_INIT(1) }      // start with unique refcount
+#define KK_HEADER(scan_fsize,fidx,tag)    { scan_fsize, fidx, tag, KK_ATOMIC_VAR_INIT(KK_RC_UNIQUE) }  // start with unique refcount
 #define KK_HEADER_STATIC(scan_fsize,tag)  { scan_fsize, 0, tag, KK_ATOMIC_VAR_INIT(INT32_MIN) } // start with a stuck refcount (RC_STUCK)
 
 static inline void kk_header_init(kk_header_t* h, kk_ssize_t scan_fsize, kk_cpath_t cpath, kk_tag_t tag) {
   kk_assert_internal(scan_fsize >= 0 && scan_fsize <= KK_SCAN_FSIZE_MAX);
   kk_assert_internal(cpath >= 0 && cpath <= KK_FIELD_IDX_MAX);
 #if (KK_ARCH_LITTLE_ENDIAN && !defined(__aarch64__))
-  *((uint64_t*)h) = ((uint64_t)scan_fsize | ((uint64_t)cpath << 8) | ((uint64_t)tag << 16) | ((uint64_t)1 << 32)); // explicit shifts leads to better codegen in general
+  *((uint64_t*)h) = ((uint64_t)scan_fsize | ((uint64_t)cpath << 8) | ((uint64_t)tag << 16) | ((uint64_t)KK_RC_UNIQUE << 32)); // explicit shifts leads to better codegen in general
 #else
   kk_header_t header = KK_HEADER((uint8_t)scan_fsize, (uint8_t)cpath, (uint16_t)tag);
   #if __cplusplus
@@ -309,11 +312,11 @@ static inline void kk_block_refcount_set(kk_block_t* b, kk_refcount_t rc) {
 }
 
 static inline kk_decl_pure bool kk_block_is_unique(const kk_block_t* b) {
-  return kk_likely(kk_block_refcount(b) == 1);
+  return kk_likely(kk_block_refcount(b) == KK_RC_UNIQUE);
 }
 
 static inline kk_decl_pure bool kk_block_is_persistent(const kk_block_t* b) {
-  return (kk_block_refcount(b) == 0);
+  return (kk_block_refcount(b) == KK_RC_PERSISTENT);
 }
 
 static inline kk_decl_pure bool kk_block_is_thread_shared(const kk_block_t* b) {
@@ -834,7 +837,7 @@ static inline void kk_box_drop(kk_box_t b, kk_context_t* ctx);
 static inline void kk_block_dropi(kk_block_t* b, kk_context_t* ctx) {
   kk_assert_internal(kk_block_is_valid(b));
   const kk_refcount_t rc = kk_block_refcount(b);
-  if (rc == 1) {
+  if (rc == KK_RC_UNIQUE) {
     const kk_ssize_t scan_fsize = kk_block_scan_fsize(b);
     for (kk_ssize_t i = 0; i < scan_fsize; i++) {
       kk_box_drop(kk_block_field(b, i), ctx);
@@ -853,7 +856,7 @@ static inline void kk_block_dropi(kk_block_t* b, kk_context_t* ctx) {
 static inline kk_reuse_t kk_block_dropi_reuse(kk_block_t* b, kk_context_t* ctx) {
   kk_assert_internal(kk_block_is_valid(b));
   const kk_refcount_t rc = kk_block_refcount(b);
-  if (rc == 1) {
+  if (rc == KK_RC_UNIQUE) {
     kk_ssize_t scan_fsize = kk_block_scan_fsize(b);
     for (kk_ssize_t i = 0; i < scan_fsize; i++) {
       kk_box_drop(kk_block_field(b, i), ctx);
@@ -870,7 +873,7 @@ static inline kk_reuse_t kk_block_dropi_reuse(kk_block_t* b, kk_context_t* ctx) 
 static inline void kk_block_dropn(kk_block_t* b, kk_ssize_t scan_fsize, kk_context_t* ctx) {
   kk_assert_internal(kk_block_is_valid(b));
   const kk_refcount_t rc = kk_block_refcount(b);
-  if (rc == 1) {
+  if (rc == KK_RC_UNIQUE) {
     kk_assert_internal(scan_fsize == kk_block_scan_fsize(b));
     for (kk_ssize_t i = 0; i < scan_fsize; i++) {
       kk_box_drop(kk_block_field(b, i), ctx);
@@ -891,7 +894,7 @@ static inline void kk_block_dropn(kk_block_t* b, kk_ssize_t scan_fsize, kk_conte
 static inline kk_reuse_t kk_block_dropn_reuse(kk_block_t* b, kk_ssize_t scan_fsize, kk_context_t* ctx) {
   kk_assert_internal(kk_block_is_valid(b));
   const kk_refcount_t rc = kk_block_refcount(b);
-  if (rc == 1) {
+  if (rc == KK_RC_UNIQUE) {
     kk_assert_internal(kk_block_scan_fsize(b) == scan_fsize);
     for (kk_ssize_t i = 0; i < scan_fsize; i++) {
       kk_box_drop(kk_block_field(b, i), ctx);
