@@ -78,6 +78,7 @@ noinline extern unsafe-abort( msg : string ) : a
   c "kk_abort"
   js inline "function() { throw new Error(\"fatal error: \" + #1) }()"
 
+// A branch that cannot be reached. FIP checking ignores the paths that end in it.
 pub noinline fip fun impossible( message : string = "?", ?kk-file-line : string ) : a
   unsafe-abort(kk-file-line ++ ": impossible:" ++ message)
 
