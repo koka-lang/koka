@@ -120,9 +120,10 @@ static void kk_block_drop_free(kk_block_t* b, kk_context_t* ctx) {
 
   refcount == 0 (= RC_PERSISTENT)
     A persistent object, such as the value of a top-level definition. Dup and drop leave it unchanged
-    and it is never freed. Unlike a sticky count it is not thread-shared: the marking of thread-shared
-    objects descends into its children. It may still be reachable from several threads, so lazy values
-    evaluate it with atomic operations (and `kk_box_mark_persistent` makes refs thread-shared instead).
+    and it is never freed. Unlike a sticky count it is not thread-shared, but its children are all
+    persistent or thread-shared (`kk_block_mark_persistent` marks them), so the marking of thread-shared
+    objects stops at it. It may still be reachable from several threads, so lazy values evaluate it
+    with atomic operations (and `kk_block_mark_persistent` makes refs thread-shared instead).
 
   MAX_INT32 < refcount <= MAX_UINT32
     Thread-shared and sticky reference counts. These use atomic increment/decrement operations.
@@ -187,15 +188,13 @@ static inline kk_refcount_t kk_atomic_acquire(kk_block_t* b) {
 
 static void kk_block_make_shared(kk_block_t* b) {
   kk_refcount_t rc = kk_block_refcount(b);
-  kk_assert_internal(!kk_refcount_is_thread_shared(rc));  // not thread shared already
-  if (rc > RC_PERSISTENT) {                       // a persistent object stays persistent
-    // positive rc N encodes N references (1 == unique); thread-shared -N encodes
-    // N references (freed when an atomic drop sees -1 == RC_SHARED_UNIQUE). So the
-    // count-preserving map is N refs -> -N
-    rc = -rc;                                     // cannot overflow as rc is positive
-    if (rc <= RC_STICKY_DROP) { rc = RC_STICKY; } // for high reference counts default to sticky
-    kk_block_refcount_set(b, rc);
-  }
+  kk_assert_internal(!kk_refcount_is_persistent_or_thread_shared(rc));  // not persistent or thread shared already
+  // positive rc N encodes N references (1 == unique); thread-shared -N encodes
+  // N references (freed when an atomic drop sees -1 == RC_SHARED_UNIQUE). So the
+  // count-preserving map is N refs -> -N
+  rc = -rc;                                     // cannot overflow as rc is positive
+  if (rc <= RC_STICKY_DROP) { rc = RC_STICKY; } // for high reference counts default to sticky
+  kk_block_refcount_set(b, rc);
 }
 
 // Check if a reference dup needs an atomic operation
@@ -585,8 +584,8 @@ static kk_decl_noinline void kk_block_drop_free_rec_old(kk_block_t* b, kk_contex
 static kk_decl_noinline void kk_block_mark_shared_recx(kk_block_t* b, kk_context_t* ctx);
 
 
-// Check if a field `i` in a block `b` should be marked, i.e. it is heap allocated and not yet thread shared.
-// A persistent block stays persistent, but its children are marked.
+// Check if a field `i` in a block `b` should be marked, i.e. it is heap allocated and not yet persistent
+// or thread shared (the children of a persistent block are persistent or thread shared already).
 // Optimizes by already marking leaf blocks that have no scan fields.
 static inline kk_block_t* kk_block_field_should_mark(kk_block_t* b, kk_ssize_t field, kk_context_t* ctx)
 {
@@ -594,7 +593,7 @@ static inline kk_block_t* kk_block_field_should_mark(kk_block_t* b, kk_ssize_t f
   kk_box_t v = kk_block_field(b, field);
   if (kk_box_is_non_null_ptr(v)) {
     kk_block_t* child = kk_ptr_unbox(v,ctx);
-    if (!kk_block_is_thread_shared(child)) {
+    if (!kk_block_is_persistent_or_thread_shared(child)) {
       if (child->header.scan_fsize == 0) {
         // mark leaf objects directly as shared
         kk_block_make_shared(child);
@@ -611,7 +610,7 @@ static inline kk_block_t* kk_block_field_should_mark(kk_block_t* b, kk_ssize_t f
 static kk_decl_noinline void kk_block_mark_shared_rec(kk_block_t* b, const kk_ssize_t depth, kk_context_t* ctx)
 {
   while(true) {
-    if (kk_block_is_thread_shared(b)) {
+    if (kk_block_is_persistent_or_thread_shared(b)) {
       return;
     }
 
@@ -731,13 +730,13 @@ static kk_decl_noinline void kk_block_mark_shared_recx(kk_block_t* b, kk_context
 {
   fprintf(stderr, "mark shared recx\n");
   kk_block_t* parent = NULL;
-  if (kk_block_is_thread_shared(b)) return;
+  if (kk_block_is_persistent_or_thread_shared(b)) return;
   if (b->header.scan_fsize == 0) return;
   uint8_t i;
   uint8_t scan_fsize;
 
 recurse:
-  kk_assert_internal(!kk_block_is_thread_shared(b));  // due to kk_block_field_should_mark
+  kk_assert_internal(!kk_block_is_persistent_or_thread_shared(b));  // due to kk_block_field_should_mark
   scan_fsize = b->header.scan_fsize;
   if (scan_fsize == KK_SCAN_FSIZE_MAX) {
     // stack recurse over the stack for large objects (vectors)
@@ -778,7 +777,7 @@ markfields:
     kk_block_field_set(parent, i-1, kk_ptr_box(b,ctx));                           // restore original pointer
     b = parent;
     parent = pparent;
-    kk_assert_internal(!kk_block_is_thread_shared(b));
+    kk_assert_internal(!kk_block_is_persistent_or_thread_shared(b));
     // mark the rest of the fields starting at `i` upto `scan_fsize`
     goto markfields;
   }
@@ -788,7 +787,7 @@ markfields:
 
 
 kk_decl_export void kk_block_mark_shared( kk_block_t* b, kk_context_t* ctx ) {
-  if (!kk_block_is_thread_shared(b)) {
+  if (!kk_block_is_persistent_or_thread_shared(b)) {
     if (b->header.scan_fsize == 0) {
       kk_block_make_shared(b); // no scan fields
     }
@@ -811,26 +810,52 @@ kk_decl_export void kk_box_mark_shared_recx(kk_box_t b, kk_context_t* ctx) {
   }
 }
 
-// Mark the block of a value that is kept forever (such as a top-level value) so that it is
-// never counted or freed again: its own reference is never dropped, and dups and drops of it
-// are not counted. Only the block itself is marked; its children keep their counts.
-// - A ref becomes thread-shared and sticky instead, as any thread may read and write it
-//   (and marking never stops at a persistent block, so a cycle of persistent blocks through
-//   a ref would not terminate).
+// Mark a block that is kept forever (such as a top-level value) and the blocks reachable from it
+// persistent, so that they are never counted or freed again: as the block's own reference is
+// never dropped, its children are kept forever as well. Recurses on the C stack, except into the
+// last field. Marking stops at a block that is persistent already.
+// - A ref becomes thread-shared and sticky instead, as any thread may read and write it;
+//   marking it shared marks its contents.
 // - A block that is thread-shared already becomes sticky, as other threads may count it
-//   concurrently; a stuck (static) block stays stuck.
-kk_decl_export void kk_box_mark_persistent(kk_box_t v, kk_context_t* ctx) {
-  if (!kk_box_is_non_null_ptr(v)) return;
-  kk_block_t* b = kk_ptr_unbox(v, ctx);
-  if (kk_block_tag(b) == KK_TAG_REF) {
-    kk_block_mark_shared(b, ctx);
-  }
-  const kk_refcount_t rc = kk_block_refcount(b);
-  if (rc > RC_PERSISTENT) {
+//   concurrently; its children are thread-shared already. A stuck (static) block stays stuck.
+// Lazy values cannot be told apart at runtime, so a persistent lazy value that is evaluated later
+// keeps the blocks it referred to before (which are never freed).
+kk_decl_export void kk_block_mark_persistent(kk_block_t* b, kk_context_t* ctx) {
+  while (true) {
+    if (kk_block_tag(b) == KK_TAG_REF) {
+      kk_block_mark_shared(b, ctx);
+    }
+    const kk_refcount_t rc = kk_block_refcount(b);
+    if (kk_refcount_is_persistent_or_thread_shared(rc)) {
+      if (kk_refcount_is_thread_shared(rc) && rc > RC_STICKY) {
+        kk_block_refcount_set(b, RC_STICKY);
+      }
+      return;
+    }
     kk_block_refcount_set(b, RC_PERSISTENT);
+    kk_ssize_t scan_fsize = b->header.scan_fsize;
+    kk_ssize_t i = 0;
+    if kk_unlikely(scan_fsize >= KK_SCAN_FSIZE_MAX) {
+      scan_fsize = (kk_ssize_t)kk_intf_unbox(kk_block_field(b, 0));
+      i++;  // skip scan field
+    }
+    // mark the children, delaying each until the next one is found so the last is marked by a tailcall
+    kk_block_t* child = NULL;
+    for (; i < scan_fsize; i++) {
+      const kk_box_t v = kk_block_field(b, i);
+      if (kk_box_is_non_null_ptr(v)) {
+        if (child != NULL) { kk_block_mark_persistent(child, ctx); }
+        child = kk_ptr_unbox(v, ctx);
+      }
+    }
+    if (child == NULL) return;
+    b = child;  // tailcall
   }
-  else if (kk_refcount_is_thread_shared(rc) && rc > RC_STICKY) {
-    kk_block_refcount_set(b, RC_STICKY);
+}
+
+kk_decl_export void kk_box_mark_persistent(kk_box_t v, kk_context_t* ctx) {
+  if (kk_box_is_non_null_ptr(v)) {
+    kk_block_mark_persistent(kk_ptr_unbox(v, ctx), ctx);
   }
 }
 
