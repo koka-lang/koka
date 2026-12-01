@@ -71,6 +71,8 @@ kk_decl_export bool kk_lazy_atomic_thread_enter(kk_block_t* b /* borrow */, int3
 
 kk_decl_export void kk_lazy_atomic_thread_leave(kk_block_t* b /* own */, kk_context_t* ctx) {
   kk_assert(kk_block_is_persistent_or_thread_shared(b));
+  // the memoized fields become reachable from other threads once `b` is unblocked
+  kk_block_mark_fields_like_block(b, ctx);
   kk_header_t unblocked_header;
   kk_header_t header;
   kk_header_atomic_load_relaxed(&header, &b->header);

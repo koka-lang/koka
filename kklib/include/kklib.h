@@ -949,6 +949,7 @@ kk_decl_export void        kk_box_mark_shared(kk_box_t b, kk_context_t* ctx);
 kk_decl_export void        kk_box_mark_shared_recx(kk_box_t b, kk_context_t* ctx);
 kk_decl_export void        kk_block_mark_persistent(kk_block_t* b, kk_context_t* ctx);
 kk_decl_export void        kk_box_mark_persistent(kk_box_t b, kk_context_t* ctx);
+kk_decl_export void        kk_block_mark_fields_like_block(kk_block_t* b, kk_context_t* ctx);
 
 
 /*--------------------------------------------------------------------------------------
