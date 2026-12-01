@@ -157,12 +157,22 @@ static void kk_block_drop_free(kk_block_t* b, kk_context_t* ctx) {
   - see also: https://devblogs.microsoft.com/oldnewthing/20210409-00/?p=105065
 --------------------------------------------------------------------------------------*/
 
-#define RC_STUCK          INT32_MIN
+#define RC_STUCK          KK_RC_STUCK
 #define RC_STICKY         (RC_STUCK + 0x10000000)
 #define RC_STICKY_DROP    (RC_STUCK + 0x20000000)
 #define RC_SHARED_UNIQUE  KK_I32(-1)
 #define RC_UNIQUE         KK_RC_UNIQUE
 #define RC_PERSISTENT     KK_RC_PERSISTENT
+
+// Persistent and sticky blocks are no longer dup'd
+static inline bool rc_is_persistent_or_sticky(kk_refcount_t rc) {
+  return (rc == RC_PERSISTENT || rc <= RC_STICKY);
+}
+
+// Persistent and sticky blocks are no longer dropped (but may still be dup'd until they are stuck)
+static inline bool rc_is_persistent_or_sticky_drop(kk_refcount_t rc) {
+  return (rc == RC_PERSISTENT || rc <= RC_STICKY_DROP);
+}
 
 
 static inline kk_refcount_t kk_atomic_dup(kk_block_t* b) {
@@ -192,7 +202,7 @@ static void kk_block_make_shared(kk_block_t* b) {
 kk_decl_noinline kk_block_t* kk_block_check_dup(kk_block_t* b, kk_refcount_t rc0) {
   kk_assert_internal(b!=NULL);
   kk_assert_internal(kk_refcount_is_persistent_or_thread_shared(rc0)); // includes KK_STUCK
-  if kk_likely(rc0 != RC_PERSISTENT && rc0 > RC_STICKY) {
+  if kk_likely(!rc_is_persistent_or_sticky(rc0)) {
     kk_atomic_dup(b);  // decrement
   }
   // else persistent or sticky: no longer dup (= decrement)
@@ -209,7 +219,7 @@ kk_decl_noinline void kk_block_check_drop(kk_block_t* b, kk_refcount_t rc0, kk_c
   if kk_likely(rc0==RC_UNIQUE) {
     kk_block_drop_free(b, ctx);  // no more references, free it.
   }
-  else if (rc0 == RC_PERSISTENT || rc0 <= RC_STICKY_DROP) {
+  else if (rc_is_persistent_or_sticky_drop(rc0)) {
     // persistent or sticky: do not drop further
   }
   else {
@@ -253,7 +263,7 @@ kk_decl_noinline void kk_block_check_decref(kk_block_t* b, kk_refcount_t rc0, kk
   if kk_likely(rc0==RC_UNIQUE) {
     kk_free(b,ctx);  // no more references, free it (without dropping children!)
   }
-  else if kk_unlikely(rc0 == RC_PERSISTENT || rc0 <= RC_STICKY_DROP) {
+  else if kk_unlikely(rc_is_persistent_or_sticky_drop(rc0)) {
     // persistent or sticky: do not decrement further
   }
   else {
@@ -274,7 +284,7 @@ kk_decl_noinline void kk_block_check_decref_small(kk_block_t* b, kk_refcount_t r
   if kk_likely(rc0==RC_UNIQUE) {
     kk_free_small(b,ctx);  // no more references, free it (without dropping children!)
   }
-  else if kk_unlikely(rc0 == RC_PERSISTENT || rc0 <= RC_STICKY_DROP) {
+  else if kk_unlikely(rc_is_persistent_or_sticky_drop(rc0)) {
     // persistent or sticky: do not decrement further
   }
   else {
@@ -313,7 +323,7 @@ static bool kk_block_decref_no_free(kk_block_t* b) {
     return true;
   }
   else if kk_unlikely(kk_refcount_is_persistent_or_thread_shared(rc)) {
-    return (rc == RC_PERSISTENT || rc <= RC_STICKY_DROP ? false : block_thread_shared_decref_no_free(b));
+    return (rc_is_persistent_or_sticky_drop(rc) ? false : block_thread_shared_decref_no_free(b));
   }
   else {
     kk_block_refcount_set(b, rc - 1);

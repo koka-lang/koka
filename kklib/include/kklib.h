@@ -107,6 +107,7 @@ typedef int32_t kk_refcount_t;
 
 #define KK_RC_UNIQUE      KK_I32(1)   // a unique reference
 #define KK_RC_PERSISTENT  KK_I32(0)   // never counted or freed (and not thread shared)
+#define KK_RC_STUCK       INT32_MIN   // never counted or freed (and thread shared), e.g. static data
 
 // Are there (possibly) references from other threads? (includes static variables)
 static inline bool kk_refcount_is_thread_shared(kk_refcount_t rc) {
@@ -152,7 +153,7 @@ typedef uint64_t kk_uint_header_t;  // unsigned int of sizeof(kk_header_t)
 
 #define KK_SCAN_FSIZE_MAX (0xFF)
 #define KK_HEADER(scan_fsize,fidx,tag)    { scan_fsize, fidx, tag, KK_ATOMIC_VAR_INIT(KK_RC_UNIQUE) }  // start with unique refcount
-#define KK_HEADER_STATIC(scan_fsize,tag)  { scan_fsize, 0, tag, KK_ATOMIC_VAR_INIT(INT32_MIN) } // start with a stuck refcount (RC_STUCK)
+#define KK_HEADER_STATIC(scan_fsize,tag)  { scan_fsize, 0, tag, KK_ATOMIC_VAR_INIT(KK_RC_STUCK) } // start with a stuck refcount
 
 static inline void kk_header_init(kk_header_t* h, kk_ssize_t scan_fsize, kk_cpath_t cpath, kk_tag_t tag) {
   kk_assert_internal(scan_fsize >= 0 && scan_fsize <= KK_SCAN_FSIZE_MAX);
