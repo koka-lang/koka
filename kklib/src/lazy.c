@@ -37,7 +37,7 @@ static bool kk_header_compare_and_swap(kk_header_t* dest /*out*/, kk_header_t* e
 
 static void kk_lazy_atomic_wait(kk_block_t* b, int32_t indirect_tag, kk_context_t* ctx) {
   // TODO: if we eval recursively, we could busy wait on ourselves
-  kk_assert(kk_block_is_thread_shared(b));
+  kk_assert(kk_block_is_persistent_or_thread_shared(b));
   kk_unused(indirect_tag); kk_unused(ctx);
   kk_header_t header;
   do {
@@ -48,7 +48,7 @@ static void kk_lazy_atomic_wait(kk_block_t* b, int32_t indirect_tag, kk_context_
 }
 
 kk_decl_export bool kk_lazy_atomic_thread_enter(kk_block_t* b /* borrow */, int32_t indirect_tag, kk_context_t* ctx) {
-  kk_assert(kk_block_is_thread_shared(b));
+  kk_assert(kk_block_is_persistent_or_thread_shared(b));
   kk_header_t blocked_header;
   kk_header_t header;
   kk_header_atomic_load_relaxed(&header, &b->header);
@@ -70,7 +70,7 @@ kk_decl_export bool kk_lazy_atomic_thread_enter(kk_block_t* b /* borrow */, int3
 }
 
 kk_decl_export void kk_lazy_atomic_thread_leave(kk_block_t* b /* own */, kk_context_t* ctx) {
-  kk_assert(kk_block_is_thread_shared(b));
+  kk_assert(kk_block_is_persistent_or_thread_shared(b));
   kk_header_t unblocked_header;
   kk_header_t header;
   kk_header_atomic_load_relaxed(&header, &b->header);

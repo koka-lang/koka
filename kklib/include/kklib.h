@@ -323,6 +323,11 @@ static inline kk_decl_pure bool kk_block_is_thread_shared(const kk_block_t* b) {
   return kk_unlikely(kk_refcount_is_thread_shared(kk_block_refcount(b)));
 }
 
+// Can other threads (possibly) reach the block? A persistent block may be reachable from any thread.
+static inline kk_decl_pure bool kk_block_is_persistent_or_thread_shared(const kk_block_t* b) {
+  return kk_unlikely(kk_refcount_is_persistent_or_thread_shared(kk_block_refcount(b)));
+}
+
 // Used to generically inspect the scannable fields of an object as used
 // to recursively free data, or mark as shared. This must overlay with
 // any heap block and if pointer compression is used we need to use packed
