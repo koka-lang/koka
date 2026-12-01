@@ -116,12 +116,13 @@ static void kk_block_drop_free(kk_block_t* b, kk_context_t* ctx) {
   1 <= refcount <= MAX_INT32
     regular reference counts where use 1 for a unique reference. So a reference count of 10 means there
     are 10 reference (from the current thread only).
+    If it is dup'd beyond MAX_INT32 it'll overflow automatically into the sticky range (as a negative value)
 
   refcount == 0 (= RC_PERSISTENT)
     A persistent object, such as the value of a top-level definition. Dup and drop leave it unchanged
-    and it is never freed. Unlike a sticky count it is not thread-shared: refs, lazy values and
-    the marking of thread-shared objects treat it as single-threaded (marking descends into its children).
-    If it is dup'd beyond MAX_INT32 it'll overflow automatically into the sticky range (as a negative value)
+    and it is never freed. Unlike a sticky count it is not thread-shared: the marking of thread-shared
+    objects descends into its children. It may still be reachable from several threads, so lazy values
+    evaluate it with atomic operations (and `kk_box_mark_persistent` makes refs thread-shared instead).
 
   MAX_INT32 < refcount <= MAX_UINT32
     Thread-shared and sticky reference counts. These use atomic increment/decrement operations.
