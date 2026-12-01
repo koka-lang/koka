@@ -22,7 +22,7 @@ module Common.NamePrim
           , nameOpExpr
 
           -- Core names
-          , nameCoreFileLine, nameCoreFileModule, nameCoreFileFile
+          , nameCoreFileLine, nameCoreFileModule, nameCoreFileFile, nameCoreFileFileLine
 
           -- * Operations
           , namePatternMatchError, nameMainConsole
@@ -260,6 +260,7 @@ nameLog         = qualify nameCoreDebug (newName "log")
 nameCoreFileFile   = qualify nameCoreDebug (newLocallyQualified "" "file" "kk-file")
 nameCoreFileLine   = qualify nameCoreDebug (newLocallyQualified "" "file" "kk-line")
 nameCoreFileModule = qualify nameCoreDebug (newLocallyQualified "" "file" "kk-module")
+nameCoreFileFileLine = qualify nameCoreDebug (newLocallyQualified "" "file" "kk-file-line")
 
 {--------------------------------------------------------------------------
   std/core/lazy

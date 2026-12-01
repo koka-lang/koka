@@ -32,8 +32,8 @@ pub val file/kk-line : int = 0
 // Compilation constant that is replaced with the current file name
 pub val file/kk-file : string = ""
 
-pub fip fun file/kk-file-line( ?kk-file : string, ?kk-line : int ) : string
-  ?kk-file ++ "(" ++ show(?kk-line) ++ ")"
+// Compilation constant that is replaced with the current file name and line number: `kk-file(kk-line)`
+pub val file/kk-file-line : string = ""
 
 // ----------------------------------------------------------------------------
 // Trace, assert, todo
