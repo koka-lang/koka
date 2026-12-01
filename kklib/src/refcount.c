@@ -859,6 +859,22 @@ kk_decl_export void kk_box_mark_persistent(kk_box_t v, kk_context_t* ctx) {
   }
 }
 
+// Mark the children of a persistent or thread-shared block `b` like `b` itself, after its fields
+// were updated in place (as when a lazy value is memoized): other threads may reach them through `b`.
+kk_decl_export void kk_block_mark_fields_like_block(kk_block_t* b, kk_context_t* ctx) {
+  kk_assert_internal(kk_block_is_persistent_or_thread_shared(b));
+  const bool persistent = kk_block_is_persistent(b);
+  const kk_ssize_t scan_fsize = kk_block_scan_fsize(b);
+  for (kk_ssize_t i = 0; i < scan_fsize; i++) {
+    const kk_box_t v = kk_block_field(b, i);
+    if (kk_box_is_non_null_ptr(v)) {
+      kk_block_t* child = kk_ptr_unbox(v, ctx);
+      if (persistent) { kk_block_mark_persistent(child, ctx); }
+                 else { kk_block_mark_shared(child, ctx); }
+    }
+  }
+}
+
 
 
 /*--------------------------------------------------------------------------------------
