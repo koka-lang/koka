@@ -29,10 +29,43 @@ inline extern unsafe-idx( ^v : vector<a>, index : ssize_t ) : total a
   cs inline "(#1)[#2]"
   js inline "(#1)[#2]"
 
-inline extern unsafe-assign : forall<a> ( v : vector<a>, i : ssize_t, x : a ) -> total ()
-  c "kk_vector_unsafe_assign"
+// Store `x` at `i` without dropping the entry it overwrites: that entry must be uninitialized
+// (`unsafe-vector`) or moved out by `unsafe-extract`.
+inline fip extern unsafe-assign( ^v : vector<a>, i : ssize_t, x : a ) : ()
+  c "kk_vector_unsafe_assign_borrow"
   cs inline "(#1)[#2] = #3"
   js inline "(#1)[#2] = #3"
+
+// Move the entry at `i` out of a vector, leaving a stale entry until `unsafe-assign` stores the next one.
+// The vector must be unique (`ensure-unique`), so nothing else can read the stale entry.
+inline fip extern unsafe-extract( ^v : vector<a>, i : ssize_t ) : a
+  c "kk_vector_unsafe_extract_borrow"
+  cs inline "(#1)[#2]"
+  js inline "(#1)[#2]"
+
+// Is this the only reference to the vector?
+// Only the backends that count references can tell; the others answer `False`, so every in-place update copies there.
+inline fip extern unsafe-is-unique( ^v : vector<a> ) : bool
+  c  inline "kk_datatype_is_unique(#1,kk_context())"
+  cs inline "false"
+  js inline "false"
+
+// Does `unsafe-is-unique` ever answer `True` on this backend?
+inline fip extern has-refcounts() : bool
+  c  inline "true"
+  cs inline "false"
+  js inline "false"
+
+// Copy a vector: the copy is unique, and shares its entries with the original.
+inline extern unique-copy( v : vector<a> ) : vector<a>
+  c  "kk_vector_copy"
+  cs inline "(#1).Clone()"
+  js inline "[...(#1)]"
+
+// Return `v` if it is unique, and a copy of it otherwise.
+// Not `fip` (it may copy), but it is what lets an update of a unique vector be in place.
+inline fun ensure-unique( v : vector<a> ) : vector<a>
+  if v.unsafe-is-unique then v else v.unique-copy
 
 inline extern unsafe-vector : forall<a> ( n : ssize_t ) -> total vector<a>
   c  inline "kk_vector_alloc(#1,kk_box_null(),kk_context())"
@@ -49,14 +82,29 @@ inline extern unsafe-assign/@index( ^self : local-var<s,vector<a>>, ^index : ssi
   c  "kk_ref_vector_assign_borrow"
   js "$std_core_vector.kk_ref_vector_assign_borrow" 
 
-// Assign to an entry in a local `:vector` variable.
+// Assign to an entry in a local `:vector` variable: `v[i] ::= e`.
 pub inline fun assign/@index( ^self : local-var<s,vector<a>>, ^index : int, assigned : a ) : <local<s>,exn|e> ()
   with pretend-no-div
   val idx = index.ssize_t()
-  if idx < self.lengthz then self[idx] := assigned else throw("index out of bounds",ExnRange)  
+  if idx < self.lengthz then self[idx] ::= assigned else throw("index out of bounds",ExnRange)
+
+// The bounds check of `v[i] := e`: return `index` if it is an index of the vector in `self`, and raise otherwise.
+// It runs before `@local-update` moves the vector out of `self`, since an exception during the move would lose it.
+pub fun @local-index-check( ^self : local-var<s,vector<a>>, index : int ) : <local<s>,exn|e> int
+  with pretend-no-div
+  val idx = index.ssize_t()
+  if idx.is-neg || idx >= self.lengthz then throw("index out of bounds",ExnRange) else index
+
+// The update of `v[i] := e`: replace the entry at `index` with `f` applied to it, in place if `v` is unique.
+// `index` is checked by `@local-index-check`, and `f` (the function `fn(x) e`) has an effect in `ioc`: it cannot raise or capture a resumption, so it returns exactly once and nothing reads the entry while it is moved out.
+pub fun @unsafe-index-update( v : vector<a>, ^index : int, f : a -> e a ) : e vector<a>
+  val idx = index.ssize_t()
+  val w = v.ensure-unique
+  unsafe-assign(w, idx, f(unsafe-extract(w, idx)))
+  w
 
 // Length of a vector.
-inline extern lengthz( ^v : vector<a> ) : ssize_t
+inline fip extern lengthz( ^v : vector<a> ) : ssize_t
   c  "kk_vector_len_borrow"
   cs inline "((#1).Length)"
   js inline "((#1).length)"
@@ -88,6 +136,25 @@ pub fun empty() : vector<a>
 pub fun @index( ^v : vector<a>, ^index : int ) : exn a
   val idx = index.ssize_t()
   if idx < v.lengthz then unsafe-idx(v,idx) else throw("index out of bounds",ExnRange)
+
+// Return `v` with `x` at position `index`, in place if `v` is unique.
+// Raise an out of bounds exception if `index < 0`  or `index >= v.length`.
+pub fun vector/set( v : vector<a>, ^index : int, x : a ) : exn vector<a>
+  v.update(index, fn(_) x)
+
+// Return `v` with the element at position `index` replaced by `f` applied to it, in place if `v` is unique.
+// The element is moved into `f`, so it can be updated in place too if it is unique.
+// Raise an out of bounds exception if `index < 0`  or `index >= v.length`.
+pub fun vector/update( v : vector<a>, ^index : int, f : a -> <exn|e> a ) : <exn|e> vector<a>
+  val idx = index.ssize_t()
+  if idx.is-neg || idx >= v.lengthz then throw("index out of bounds",ExnRange)
+  else
+    val w = v.ensure-unique
+    val x = f(unsafe-extract(w, idx))
+    // `f` may have captured a resumption that holds `w`, so `w` is checked again before the store.
+    val w' = w.ensure-unique
+    unsafe-assign(w', idx, x)
+    w'
 
 // Return the element at position `index` in vector `v`, or `Nothing` if out of bounds
 pub fun at( ^v : vector<a>, ^index : int ) : maybe<a>
@@ -133,12 +200,45 @@ pub fun foreach-while( v : vector<a>, f : a -> e maybe<b> ) : e maybe<b>
   for-whilez( v.lengthz ) fn(i)
     f(v.unsafe-idx(i))
 
-// Apply a function `f` to each element in a vector `v`
+// Apply a function `f` to each element in a vector `v`, in place if `v` is unique.
 pub fun map( v : vector<a>, f : a -> e b ) : e vector<b>
-  val w = unsafe-vector(v.length.ssize_t)
-  v.foreach-indexedz fn(i,x)
-    unsafe-assign(w,i,f(x))
-  w
+  // Without reference counts every in-place step would copy the vector, so `map` would be quadratic.
+  if has-refcounts() then map-unique(v.ensure-unique, f, 0.ssize_t).unsafe-vector-cast
+  else map-copy(v, f)
+
+// The entries before `i` are mapped (of type `b`) and the others are not (of type `a`).
+// Each entry is moved into `f`, so a unique entry can be updated in place.
+// `f` may raise, in which case `v` is unique and is dropped with its stale entry, or resume more than once, in which case `v` is shared and copied before the store.
+fun map-unique( v : vector<a>, f : a -> e b, i : ssize_t ) : e vector<a>
+  if i >= v.lengthz then v
+  else
+    val y = f(unsafe-extract(v, i))
+    val w = v.ensure-unique
+    unsafe-assign(w, i, unsafe-cast(y))
+    map-unique(pretend-decreasing(w), f, i.incr)
+
+// Map into a list and convert it to a vector: no vector is written after `f` returns, so a resumption of `f` cannot observe a later store.
+fun map-copy( v : vector<a>, f : a -> e b ) : e vector<b>
+  fun go( i : ssize_t, acc )
+    if i < v.lengthz then go(pretend-decreasing(i.incr), Cons(f(v.unsafe-idx(i)), acc))
+    else acc
+  go(0.ssize_t, Nil).reverse-unvlist
+
+// Convert a list to a vector in reverse order.
+fun reverse-unvlist( xs : list<a> ) : vector<a>
+  fun rev( ys, acc )
+    match ys
+      Cons(y, yy) -> rev(yy, Cons(y, acc))
+      Nil         -> acc
+  rev(xs, Nil).unvlist
+
+// Only for `map-unique`, whose vector holds entries of both types until every entry is mapped.
+inline fip extern unsafe-cast( x : a ) : b
+  inline "#1"
+
+// Only for `map`: `map-unique` has mapped every entry.
+inline fip extern unsafe-vector-cast( v : vector<a> ) : vector<b>
+  inline "#1"
 
 // Convert a vector to a list.
 pub fun list( v : vector<a> ) : list<a>

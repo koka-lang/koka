@@ -1,0 +1,2 @@
+test/type/wrong/vec-index-update-exn@kk(3, 9): type error: the effect exn is not allowed here
+ allowed : ioc
