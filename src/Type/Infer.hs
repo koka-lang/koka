@@ -1603,9 +1603,8 @@ inferCase propagated expect expr branches isLazyMatch rng
                   _ -> mapM (inferBranch patkind propagated ctp (getRange expr) matchedNames) branches
        let (tpeffss,bcores) = unzip bress
            (tps,effs) = unzip (concat tpeffss)
-       -- ensure branches match
-       let rngs = map (getRange . branchGuards) branches
-           brngs = map getRange branches
+       -- ensure branches match (`tps` and `effs` have an entry per guard)
+       let (brngs,rngs) = unzip [(getRange b, getRange g) | b <- branches, g <- branchGuards b]
        resTp  <- inferUnifyTypes checkMatch (zip tps (zip brngs rngs))
        -- resEff <- addTopMorphisms rng ((getRange expr,ceff):(zip rngs effs))
        {-
