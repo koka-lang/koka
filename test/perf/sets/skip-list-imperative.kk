@@ -72,7 +72,7 @@ fun insert(l : skiplist<h>, searchKey : elem) : <st<h>, exn, div, random> skipli
         }
         _ {
           var u := update
-          u[i] := forward[i]
+          u[i] ::= forward[i]
           go(forward, i - 1, u)
         }
       }

@@ -165,7 +165,7 @@ module Common.NamePrim
           , nameTpOptional
           , nameTpArray, nameTpVector
           , nameVector, nameVectorFromList
-          , nameVectorUnsafeCreate
+          , nameVectorUnsafeCreate, nameLocalIndexCheck, nameUnsafeIndexUpdate
 
           , nameTpTotal, nameTpDiv, nameTpPartial, nameTpPure
           , nameTpST
@@ -283,6 +283,8 @@ nameLazyIndirectCompress = coreLazyName "indirect-compress"
 nameVector              = coreVectorName "unvlist"
 nameVectorFromList      = newLocallyQualified "std/core/vector" "list" "vector"
 nameVectorUnsafeCreate  = coreVectorName "@unsafe-vector"
+nameLocalIndexCheck     = coreVectorName "@local-index-check"    -- used for `v[i] := e`
+nameUnsafeIndexUpdate   = coreVectorName "@unsafe-index-update"
 
 {--------------------------------------------------------------------------
   std/core/int

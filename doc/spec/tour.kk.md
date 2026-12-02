@@ -655,6 +655,47 @@ that are not possible for general mutable reference cells.
 [Read more about state and multiple resumptions &adown;][#sec-multi-resume]
 {.learn}
 
+### Local Mutable Vectors {#sec-vectors;}
+
+A `:vector` is a constant sized array of boxed values. It has an immutable interface, but faster random access than a list.
+In a local variable, an entry of a vector can be assigned much like the variable itself:
+
+```
+fun vectors()
+  var v := vector-init-total(5, fn(i) i * i)
+  v[2] := 42
+  v.list.show.println
+```
+
+`v[i] := e` raises an exception if `i` is out of bounds, before anything changes. Otherwise it updates the vector in place if nothing else refers to it, and copies it first if something does, so a copy (as in `val w = v`) never changes.
+
+Inside `e`, `v[i]` is the current entry, passed with its ownership: if nothing else refers to it either, `e` can [reuse][#sec-fbip] its memory too.
+
+```
+fun reuse()
+  var v := vector-init-total(10, fn(i) [i - 1, i, i + 1])
+  v[0] := v[0].map(fn(x) x + 1)  // updates both the vector and its first list in place
+```
+
+As with `x := e` on a local variable, `e` can only use the effects that no handler can intercept (`:ioc`), and it can use the vector only as `v[i]`.
+Use `v[i] ::= e` to assign a value that reads other entries or that may raise an exception:
+
+```
+fun prefix-sums( v : vector<int> )
+  var s := v
+  for(1, v.length - 1) fn(i)
+    s[i] ::= s[i - 1] + s[i]
+  s
+```
+
+Outside a local variable, `set`, `update`, and `map` return a new vector, reusing the memory of the old one if nothing else refers to it:
+
+```
+fun updated()
+  val v = vector-init-total(10, fn(i) [i - 1, i, i + 1])
+  val w = v.update(0, fn(l) l.map(fn(x) x + 1)).set(1, [-1])
+  w[0].println
+```
 
 ### Reference Cells and Isolated state {#sec-runst}
 

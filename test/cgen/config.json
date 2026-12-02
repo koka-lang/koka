@@ -1,7 +1,7 @@
 {
   "flags": "-e",
   "exclude-target": {
-    "js": [ "assign-unique.kk" ],
+    "js": [ "assign-unique.kk", "vec-unique.kk" ],
     "wasm": [ "open-resolve.kk" ]
   }
 }
