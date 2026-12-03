@@ -207,11 +207,12 @@
 #pragma warning(disable:4068)  // unknown pragma
 #pragma warning(disable:4996)  // POSIX name deprecated
 #pragma warning(disable:26812) // the enum type is unscoped (in C++)
+#pragma warning(disable:4141)  // 'inline' used more than once (in `static inline kk_decl_always_inline`)
 #define kk_decl_const
 #define kk_decl_pure
 #define kk_decl_noinline      __declspec(noinline)
 #define kk_decl_cold          __declspec(noinline)
-#define kk_decl_always_inline
+#define kk_decl_always_inline __forceinline
 #define kk_decl_hot
 #define kk_decl_align(a)      __declspec(align(a))
 #define kk_decl_thread        __declspec(thread)
