@@ -107,9 +107,9 @@ typedef int32_t kk_refcount_t;
 
 #define KK_RC_UNIQUE      KK_I32(1)   // a unique reference
 #define KK_RC_PERSISTENT  KK_I32(0)   // never counted or freed (and not thread shared)
-#define KK_RC_STUCK       INT32_MIN   // never counted or freed (and thread shared), e.g. static data
+#define KK_RC_STUCK       INT32_MIN   // never counted or freed (and thread shared)
 
-// Are there (possibly) references from other threads? (includes static variables)
+// Are there (possibly) references from other threads?
 static inline bool kk_refcount_is_thread_shared(kk_refcount_t rc) {
   return (rc < 0);
 }
@@ -153,7 +153,7 @@ typedef uint64_t kk_uint_header_t;  // unsigned int of sizeof(kk_header_t)
 
 #define KK_SCAN_FSIZE_MAX (0xFF)
 #define KK_HEADER(scan_fsize,fidx,tag)    { scan_fsize, fidx, tag, KK_ATOMIC_VAR_INIT(KK_RC_UNIQUE) }  // start with unique refcount
-#define KK_HEADER_STATIC(scan_fsize,tag)  { scan_fsize, 0, tag, KK_ATOMIC_VAR_INIT(KK_RC_STUCK) } // start with a stuck refcount
+#define KK_HEADER_STATIC(scan_fsize,tag)  { scan_fsize, 0, tag, KK_ATOMIC_VAR_INIT(KK_RC_PERSISTENT) } // static data is persistent
 
 static inline void kk_header_init(kk_header_t* h, kk_ssize_t scan_fsize, kk_cpath_t cpath, kk_tag_t tag) {
   kk_assert_internal(scan_fsize >= 0 && scan_fsize <= KK_SCAN_FSIZE_MAX);
@@ -772,20 +772,20 @@ static inline kk_block_t* kk_block_dup(kk_block_t* b) {
   kk_assert_internal(kk_block_is_valid(b));
   const kk_refcount_t rc = kk_block_refcount(b);
   if kk_unlikely(kk_refcount_is_persistent_or_thread_shared(rc)) {  // (signed)rc <= 0
-    return kk_block_check_dup(b, rc);                 // persistent, thread-shared or sticky (overflow) ?
+    if (rc != KK_RC_PERSISTENT) kk_block_check_dup(b, rc);  // thread-shared or sticky (overflow) ?
   }
   else {
     kk_block_refcount_set(b, kk_refcount_inc(rc));
-    return b;
   }
+  return b;
 }
 
 // Drop a reference: decrement the reference count, and if it was 0 drop the children recursively
 static inline void kk_block_drop(kk_block_t* b, kk_context_t* ctx) {
   kk_assert_internal(kk_block_is_valid(b));
   const kk_refcount_t rc = kk_block_refcount(b);
-  if (kk_refcount_is_unique_or_thread_shared(rc)) {  // (signed)rc <= 1
-    kk_block_check_drop(b, rc, ctx);    // persistent, thread-shared, sticky (overflowed), or can be freed?
+  if kk_unlikely(kk_refcount_is_unique_or_thread_shared(rc)) {  // (signed)rc <= 1
+    if (rc != KK_RC_PERSISTENT) kk_block_check_drop(b, rc, ctx);  // thread-shared, sticky (overflowed), or can be freed?
   }
   else {
     kk_block_refcount_set(b, rc-1);

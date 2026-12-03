@@ -817,7 +817,7 @@ kk_decl_export void kk_box_mark_shared_recx(kk_box_t b, kk_context_t* ctx) {
 // - A ref becomes thread-shared and sticky instead, as any thread may read and write it;
 //   marking it shared marks its contents.
 // - A block that is thread-shared already becomes sticky, as other threads may count it
-//   concurrently; its children are thread-shared already. A stuck (static) block stays stuck.
+//   concurrently; its children are thread-shared already. A stuck block stays stuck.
 // Lazy values cannot be told apart at runtime, so a persistent lazy value that is evaluated later
 // keeps the blocks it referred to before (which are never freed).
 kk_decl_export void kk_block_mark_persistent(kk_block_t* b, kk_context_t* ctx) {
