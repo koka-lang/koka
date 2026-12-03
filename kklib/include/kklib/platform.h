@@ -196,6 +196,7 @@
 #define kk_decl_pure          __attribute__((pure))     // may read global state but has no observable side effects
 #define kk_decl_noinline      __attribute__((noinline))
 #define kk_decl_cold          __attribute__((noinline,cold))   // cold path: thread-shared RC, overflow, etc.
+#define kk_decl_always_inline __attribute__((always_inline))   // inline even where the call site is cold
 #define kk_decl_hot           __attribute__((hot))             // hot path: common RC fast paths
 #define kk_decl_align(a)      __attribute__((aligned(a)))
 #define kk_decl_thread        __thread
@@ -210,6 +211,7 @@
 #define kk_decl_pure
 #define kk_decl_noinline      __declspec(noinline)
 #define kk_decl_cold          __declspec(noinline)
+#define kk_decl_always_inline
 #define kk_decl_hot
 #define kk_decl_align(a)      __declspec(align(a))
 #define kk_decl_thread        __declspec(thread)
@@ -221,6 +223,7 @@
 #define kk_decl_pure
 #define kk_decl_noinline
 #define kk_decl_cold
+#define kk_decl_always_inline
 #define kk_decl_hot
 #define kk_decl_align(a)
 #define kk_decl_thread        __thread

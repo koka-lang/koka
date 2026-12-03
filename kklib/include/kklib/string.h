@@ -156,7 +156,7 @@ static inline void kk_string_drop(kk_string_t str, kk_context_t* ctx) {
   kk_bytes_drop(str.bytes, ctx);
 }
 
-static inline kk_string_t kk_string_dup(kk_string_t str, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_string_t kk_string_dup(kk_string_t str, kk_context_t* ctx) {
   return kk_unsafe_bytes_as_string(kk_bytes_dup(str.bytes,ctx));
 }
 

@@ -768,7 +768,7 @@ kk_decl_export kk_decl_cold kk_block_t* kk_block_check_dup(kk_block_t* b, kk_ref
 kk_decl_export kk_decl_cold kk_reuse_t  kk_block_check_drop_reuse(kk_block_t* b, kk_refcount_t rc0, kk_context_t* ctx);
 
 // Dup a reference.
-static inline kk_block_t* kk_block_dup(kk_block_t* b) {
+static inline kk_decl_always_inline kk_block_t* kk_block_dup(kk_block_t* b) {
   kk_assert_internal(kk_block_is_valid(b));
   const kk_refcount_t rc = kk_block_refcount(b);
   if kk_unlikely(kk_refcount_is_persistent_or_thread_shared(rc)) {  // (signed)rc <= 0
@@ -924,7 +924,7 @@ static inline void kk_block_drop_assert(kk_block_t* b, kk_tag_t tag, kk_context_
   kk_block_drop(b,ctx);
 }
 
-static inline kk_block_t* kk_block_dup_assert(kk_block_t* b, kk_tag_t tag) {
+static inline kk_decl_always_inline kk_block_t* kk_block_dup_assert(kk_block_t* b, kk_tag_t tag) {
   kk_unused_internal(tag);
   kk_assert_internal(kk_block_tag(b) == tag || kk_block_tag(b) == KK_TAG_BOX_ANY);
   return kk_block_dup(b);
@@ -1201,14 +1201,14 @@ static inline bool kk_decl_pure kk_datatype_is_unique(kk_datatype_t d, kk_contex
   return (kk_datatype_is_ptr(d) && kk_block_is_unique(kk_datatype_as_ptr(d,ctx)));
 }
 
-static inline kk_datatype_t kk_datatype_ptr_dup(kk_datatype_t d, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_datatype_t kk_datatype_ptr_dup(kk_datatype_t d, kk_context_t* ctx) {
   kk_assert_internal(kk_datatype_is_ptr(d));
   kk_block_dup(kk_datatype_as_ptr(d, ctx));
   return d;
 }
 
 
-static inline kk_datatype_t kk_datatype_dup(kk_datatype_t d, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_datatype_t kk_datatype_dup(kk_datatype_t d, kk_context_t* ctx) {
   if (kk_datatype_is_ptr(d)) {
     kk_datatype_ptr_dup(d,ctx);
   }
@@ -1243,13 +1243,13 @@ static inline void kk_datatype_ptr_dropn(kk_datatype_t d, kk_ssize_t scan_fsize,
   kk_block_dropn(kk_datatype_as_ptr(d,ctx), scan_fsize, ctx);
 }
 
-static inline kk_datatype_t kk_datatype_ptr_dup_assert(kk_datatype_t d, kk_tag_t t, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_datatype_t kk_datatype_ptr_dup_assert(kk_datatype_t d, kk_tag_t t, kk_context_t* ctx) {
   kk_unused_internal(t);
   kk_assert_internal(kk_datatype_ptr_has_tag(d, t, ctx));
   return kk_datatype_ptr_dup(d, ctx);
 }
 
-static inline kk_datatype_t kk_datatype_dup_assert(kk_datatype_t d, kk_tag_t t, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_datatype_t kk_datatype_dup_assert(kk_datatype_t d, kk_tag_t t, kk_context_t* ctx) {
   kk_unused_internal(t);
   kk_assert_internal(kk_datatype_has_tag(d, t, ctx));
   return kk_datatype_dup(d, ctx);
@@ -1461,7 +1461,7 @@ static inline void kk_function_drop(kk_function_t f, kk_context_t* ctx) {
   kk_datatype_ptr_drop_assert(f, KK_TAG_FUNCTION, ctx);
 }
 
-static inline kk_function_t kk_function_dup(kk_function_t f, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_function_t kk_function_dup(kk_function_t f, kk_context_t* ctx) {
   return kk_datatype_ptr_dup_assert(f, KK_TAG_FUNCTION, ctx);
 }
 
