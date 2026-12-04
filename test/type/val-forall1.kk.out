@@ -1,0 +1,4 @@
+type/val-forall1/as-argument: forall<e> () -> e int
+type/val-forall1/as-result: forall<e> () -> e (forall<a> (a) -> e a)
+type/val-forall1/both: forall<e> (f : forall<a> (a) -> e a) -> e int
+type/val-forall1/mk: forall<e> () -> e (forall<a> (a) -> e a)

@@ -162,7 +162,12 @@ generalizeX :: HasCallStack => Range -> Range -> Bool -> (Rho,Effect,Core.Expr) 
 generalizeX contextRange range close (tp@(TForall _ _),eff,core0)
   = do stp  <- subst tp
        seff <- subst eff
-       if (tvsIsEmpty (fuv stp))
+       free0 <- freeInGamma
+       let free  = tvsUnion free0 (fuv seff)
+           tvars = filter (\tv -> not (tvsMember tv free)) (ofuv stp)
+       -- generalize again only to quantify free variables; except for a definition (`close`),
+       -- only those that are new, so that already generalized variables are not checked again
+       if (tvsIsEmpty (fuv stp) || (not close && null tvars))
         then return (tp,seff,core0)
         else do (rho,tvars,icore) <- instantiateNoEx range stp  -- instantiate first
                 generalizeX contextRange range close (rho,seff,icore core0)
@@ -199,7 +204,12 @@ generalizeX contextRange range close (rho0,eff0,bodycore0)
 
        if (null tvars)
         then do return (nrho,seff,bodycore1)
-        else do -- create fresh type variables for the bounds
+        else do -- value restriction: the body runs once, before the type abstraction,
+                -- so it must be total (as with `close`); being total, it can run in any effect
+                eff <- if close then return seff
+                        else do inferUnify (Check "Generalized values cannot have an effect" contextRange) range typeTotal seff
+                                freshEffect
+                -- create fresh type variables for the bounds
                 -- important to avoid duplicate names (`test/algeff/exn3`)
                 (bvars,bsub) <- freshSub Bound tvars
                 -- substitute first so metas unified with a generalized variable are bound as well
@@ -210,7 +220,7 @@ generalizeX contextRange range close (rho0,eff0,bodycore0)
                     resTp = quantifyType bvars rho5
 
                 -- traceDoc $ \penv -> text "corePre:" <+> prettyExpr penv{Pretty.coreShowTypes=True} corePre
-                return (resTp,seff,core1)
+                return (resTp,eff,core1)
 
 
 

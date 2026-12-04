@@ -6,9 +6,9 @@ fun xauto(f:forall<a> a -> a) {
   f(f)
 }
 
-fun auto(f:forall<a> a -> e a) : e (forall<a> a -> e a)
+fun auto(f:forall<a> a -> e a) : (forall<a> a -> e a)
 {
-  f(f)
+  fn(x) f(f)(x)
 }
 
 val test1 = auto(id)
