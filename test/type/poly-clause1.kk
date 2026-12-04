@@ -17,5 +17,5 @@ fun handle-choice() : int
 val h = handler
   ctl raise(msg) 0
 
-fun auto( f : forall<a> a -> e a ) : (forall<a> a -> e a)
-  fn(x) f(f)(x)
+fun auto( f : forall<a> a -> a ) : (forall<a> a -> a)
+  f(f)

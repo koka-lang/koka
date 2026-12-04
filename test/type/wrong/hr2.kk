@@ -1,5 +1,5 @@
-fun auto(f:forall<a> a -> e a) : (forall<a> a -> e a) {
-  fn(x) f(f)(x)
+fun auto(f:forall<a> a -> a) : (forall<a> a -> a) {
+  f(f)
 }
 
 fun wrong(f) {
