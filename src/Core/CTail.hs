@@ -40,7 +40,7 @@ import Common.Syntax
 import Core.Core
 import Core.CoreVar
 import Core.Pretty
-import Core.AnalysisCCtx( makeCCtxPrim, makeCCtxEmpty, makeCCtxHole, makeFieldAddrOf )
+import Core.AnalysisCCtx( makeCCtxPrim, makeCCtxEmpty, makeCCtxHole, makeFieldAddrOf, isHole )
 
 --------------------------------------------------------------------------
 -- Reference count transformation
@@ -339,9 +339,11 @@ bindArgs args use
        (defs,expr) <- use args'
        return (concat defss ++ defs, expr)
   where
+    -- The hole stays an argument of its constructor: bound to a variable, it is a value that a
+    -- continuation can capture when an argument evaluated before the constructor yields.
     bindArg :: Expr -> CTail ([DefGroup],Expr)
     bindArg arg
-      = if (isTotal arg) then return ([],arg)
+      = if (isTotal arg || isHole arg) then return ([],arg)
          else do x <- uniqueTName (typeOf arg)
                  return ([DefNonRec (makeTDef x arg)],Var x InfoNone)
 
