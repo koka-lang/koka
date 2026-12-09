@@ -14,6 +14,7 @@ module Core.AnalysisCCtx( analyzeCCtx,
                           makeCCtxPrim,
                           makeCCtxEmpty,
                           makeCCtxHole,
+                          isHole,
                           -- makeCCtxCreate,
                           -- makeCCtxSetContextPath,
                           makeFieldAddrOf
@@ -159,7 +160,7 @@ makeUniqueDef expr
        return (makeDef name expr, Var (TName name (typeOf expr)) InfoNone)
 
 isHole :: Expr -> Bool
-isHole (App (TypeApp (Var (TName hname htp) _) [tp,_etp]) []) = (hname == nameCCtxHoleCreate)
+isHole (App (TypeApp (Var (TName hname htp) _) _targs) []) = (hname == nameCCtxHoleCreate)
 isHole (App (App (TypeApp (Var open _) [effFrom,effTo,tpFrom,tpTo]) [TypeApp (Var hname _) _]) [])
   = (getName open == nameEffectOpen) && (getName hname == nameCCtxHoleCreate)
 isHole _ = False
