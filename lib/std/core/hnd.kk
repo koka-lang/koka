@@ -374,7 +374,7 @@ value type yld<e,a,r>
   Pure
   YieldingFinal
   Yielding
-  Yield<b>(clause : resume-context<b,e,e,a,r> -> e r, cont : (() -> b) -> e a)
+  Yield<b>(clause : resume-context<b,e,e,a,r> -> e r, cont : (() -> e b) -> e a)
 
 extern guard(w : evv<e> ) : e ()
   c  inline "kk_evv_guard(#1,kk_context())"
@@ -551,7 +551,10 @@ fun initially-prompt( init : (int) -> e (), res : a ) : e a
 // (and its clauses), `e0` the effect of the handled action, `a` the result type of the action (the
 // result of `resume-shallow`, before the return clause), and `r` the result type of the handler.
 // `k` resumes under the handler; `cont` is the continuation of the action without the handler.
-abstract value struct resume-context<b,e::E,e0::E,a,r>( k : resume-result<b,r> -> e r, cont : (() -> b) -> e0 a )
+// `cont` takes a thunk that gives the operation's result. The thunk may yield, as when `prompt`
+// finalizes the continuation with a thunk that yields final to the handler; it has the handler's
+// effect `e`, as in `Yield`, since `action-context` casts only the effect of `cont` itself.
+abstract value struct resume-context<b,e::E,e0::E,a,r>( k : resume-result<b,r> -> e r, cont : (() -> e b) -> e0 a )
 
 // `prompt` builds the context at the handler's effect; the continuation runs at the effect of the action.
 inline fun action-context( rc : resume-context<b,e,e,a,r> ) : resume-context<b,e,e0,a,r>
