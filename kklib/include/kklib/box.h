@@ -161,7 +161,7 @@ static inline kk_box_t kk_uintf_box(kk_uintf_t u) {
 }
 
 
-static inline kk_box_t kk_box_dup(kk_box_t b, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_box_t kk_box_dup(kk_box_t b, kk_context_t* ctx) {
   if (kk_box_is_ptr(b)) { kk_block_dup(kk_ptr_unbox(b, ctx)); }
   return b;
 }

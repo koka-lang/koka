@@ -37,7 +37,7 @@ static inline void kk_vector_drop(kk_vector_t v, kk_context_t* ctx) {
   kk_datatype_drop(v, ctx);
 }
 
-static inline kk_vector_t kk_vector_dup(kk_vector_t v, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_vector_t kk_vector_dup(kk_vector_t v, kk_context_t* ctx) {
   return kk_datatype_dup(v,ctx);
 }
 
