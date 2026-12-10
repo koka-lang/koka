@@ -17,7 +17,7 @@ fun lis( xs : list<int> ) : <div,exn> list<int>
     for(0, v.length - 1) fn(i)
       for(0, i - 1) fn(j)
         if v[j] < v[i] && best[j] + 1 > best[i] then
-          best[i] := best[j] + 1
+          best[i] ::= best[j] + 1
           prev[i] := j
     var end := 0
     for(0, v.length - 1) fn(i)

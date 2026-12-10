@@ -16,7 +16,7 @@
 module Type.Infer (inferTypes, coreVarInfoFromNameInfo ) where
 
 import Lib.Trace hiding (traceDoc)
-import Data.List(partition,sortBy,sortOn,intersperse)
+import Data.List(partition,sortBy,sortOn,intersperse,nubBy)
 import qualified Data.List(find)
 import Data.Ord(comparing)
 import Data.Maybe(catMaybes,isJust)
@@ -27,14 +27,14 @@ import Common.Failure
 import Common.Error
 import Common.Name
 import Common.NamePrim( nameTpOptional, nameOptional, nameOptionalNone, nameCopy, nameTpDelay
-                      , nameReturn, nameRef, nameByref, nameDeref, nameAssign
+                      , nameReturn, nameRef, nameByref, nameDeref, nameAssign, nameAssignSet
                       , nameRefSet, nameTpUnit, nameTuple
                       , namePatternMatchError, nameSystemCore
                       , nameTpHandled, nameTpHandled1, nameTpNHandled1, nameTpNHandled
                       , nameToAny, nameFalse, nameTrue
-                      , nameCons, nameListNil, nameVector
+                      , nameCons, nameListNil, nameVector, nameTpVector, nameIndex, nameLocalIndexCheck, nameUnsafeIndexUpdate
                       , nameTpPartial
-                      , nameTpLocalVar, nameTpLocal, nameRunLocal, nameLocalGet, nameLocalSet, nameLocalNew, nameLocalVar
+                      , nameTpLocalVar, nameTpLocal, nameRunLocal, nameLocalGet, nameLocalSet, nameLocalNew, nameLocalVar, nameLocalUpdate, nameTypeMaxEffects
                       , nameClause, nameIdentity
                       , nameMaskAt, nameMaskBuiltin, nameEvvIndex, nameHTag, nameTpHTag, nameTpEv
                       , nameInternalInt32, nameOr, nameAnd, nameEffectOpen
@@ -523,21 +523,25 @@ inferExpr propagated expect (App (Var name _ nameRng) [(_,expr)] rng)  | name ==
                           return (resTp, eff, Core.App (Core.Var (Core.TName nameReturn typeReturn)
                                                 (Core.InfoExternal "return #1")) [core])  -- TODO: fragile
 -- | Assign expression
-inferExpr propagated expect (App assign@(Var name _ arng) [lhs@(_,lval),rhs@(_,rexpr)] rng) | name == nameAssign
+inferExpr propagated expect (App assign@(Var name _ arng) [lhs@(_,lval),rhs@(_,rexpr)] rng) | name == nameAssign || name == nameAssignSet
   = case lval of
       App fun args lrng  -- array[i] := e
-          -> do xargs <- case args of
-                          ((mbName,arg@(Var target _ vrng)) : rest)  -- var_vec[i] := e   TODO: perhaps unsafe for general use?
-                            -> do (_,gtp,_) <- resolveName target Nothing vrng
-                                  (tp,_,_) <- instantiate vrng gtp
-                                  -- traceDoc $ \penv -> text "setting:" <+> pretty target <+> text ":" <+> ppType penv tp
-                                  if (isTypeLocalVar tp)
-                                   then return ((mbName,App (Var nameByref False vrng) [(Nothing, arg)] lrng) : rest)
-                                   else return args
-                          _ -> return args
-                inferExpr propagated expect (App fun (xargs ++ [(Nothing,rexpr)]) rng)
+          -> do mbVecIndex <- if (name == nameAssign) then localVectorIndex fun args else return Nothing
+                case mbVecIndex of
+                  Just (target,vrng,iexpr) -> inferIndexUpdate target vrng iexpr lrng
+                  Nothing
+                    -> do xargs <- case args of
+                                    ((mbName,arg@(Var target _ vrng)) : rest)  -- var_vec[i] := e   TODO: perhaps unsafe for general use?
+                                      -> do (_,gtp,_) <- resolveName target Nothing vrng
+                                            (tp,_,_) <- instantiate vrng gtp
+                                            -- traceDoc $ \penv -> text "setting:" <+> pretty target <+> text ":" <+> ppType penv tp
+                                            if (isTypeLocalVar tp)
+                                             then return ((mbName,App (Var nameByref False vrng) [(Nothing, arg)] lrng) : rest)
+                                             else return args
+                                    _ -> return args
+                          inferExpr propagated expect (App fun (xargs ++ [(Nothing,rexpr)]) rng)
       Var target _ lrng
-        -> do (_,gtp,_) <- resolveName target Nothing lrng
+        -> do (tqname,gtp,_) <- resolveName target Nothing lrng
               (tp,_,_) <- instantiateEx lrng gtp
               -- traceDoc $ \penv -> text "setting:" <+> pretty target <+> text ":" <+> ppType penv tp
               nameSet <- if (isTypeLocalVar tp)
@@ -545,8 +549,21 @@ inferExpr propagated expect (App assign@(Var name _ arng) [lhs@(_,lval),rhs@(_,r
                            else do r <- freshRefType
                                    inferUnify (checkAssign rng) lrng r tp
                                    return nameRefSet
-              inferExpr propagated expect
-                        (App (Var nameSet False arng) [(Nothing,App (Var nameByref False (before lrng)) [lhs] lrng), rhs] rng)
+              let byrefLhs  = (Nothing,App (Var nameByref False (before lrng)) [lhs] lrng)
+                  assignSet = inferExpr propagated expect (App (Var nameSet False arng) [byrefLhs, rhs] rng)
+              -- `x := e` on a local variable is `@local-update(x, fn(x) e)`: the update passes
+              -- the current value with its ownership, so a unique value is updated in place instead of
+              -- copied because the variable still holds it. `e` may only use effects in `ioc` (which no
+              -- handler can intercept): it cannot use the local variables in the scope of `x`, so it
+              -- cannot read or write `x` itself while it holds the moved value.
+              -- `x ::= e` is the plain `local-set(x, e)`. The parameter has the name of the variable's
+              -- definition, so it shadows the variable on purpose (and gets no warning).
+              -- On a reference both are `set`.
+              if (isTypeLocalVar tp && name == nameAssign)
+                then do let updater = Lam [ValueBinder tqname Nothing Nothing lrng lrng] rexpr False (getRange rexpr)
+                        withUpdateParam tqname lrng $ inferExpr propagated expect
+                          (App (Var nameLocalUpdate False arng) [byrefLhs, (Nothing,updater)] rng)
+                else assignSet
 
       _ -> errorAssignable
   where
@@ -556,6 +573,39 @@ inferExpr propagated expect (App assign@(Var name _ arng) [lhs@(_,lval),rhs@(_,r
 
     checkAssign
       = Check "an assignable identifier must have a reference type"
+
+    -- `v[i]` where `v` is a local variable holding a vector.
+    localVectorIndex (Var iname _ _) [(Nothing,Var target _ vrng),(Nothing,iexpr)] | iname == nameIndex
+      = do (_,gtp,_) <- resolveName target Nothing vrng
+           (tp,_,_)  <- instantiate vrng gtp
+           stp       <- subst tp
+           return (if isTypeLocalVectorVar stp then Just (target,vrng,iexpr) else Nothing)
+    localVectorIndex _ _
+      = return Nothing
+
+    -- `v[i] := e` on a local vector variable `v` is
+    --   val j = @local-index-check(v, i)
+    --   @local-update(v, fn(w) @unsafe-index-update(w, j, fn(x) e'))
+    -- where `e'` is `e` with each `v[i]` replaced by `x` (see `replaceIndexed`).
+    -- The bounds check comes first, since an exception inside `@local-update` would lose the moved vector.
+    -- `@local-update` then requires the effect of `e` to be in `ioc`, so `e` runs exactly once and cannot use `v`: it reaches the entry only as `x`, which is moved out of the vector, so a unique entry is updated in place as well.
+    -- `v[i] ::= e` is the plain `assign/@index(v, i, e)`.
+    inferIndexUpdate target vrng iexpr lrng
+      = do idxName  <- uniqueName "idx"
+           vecName  <- uniqueName "vec"
+           elemName <- uniqueName "elem"
+           let erng    = getRange rexpr
+               irng    = getRange iexpr
+               byrefV  = (Nothing, App (Var nameByref False (before vrng)) [(Nothing, Var target False vrng)] vrng)
+               check   = App (Var nameLocalIndexCheck False arng) [byrefV, (Nothing,iexpr)] lrng
+               idxDef  = Def (ValueBinder idxName () check irng lrng) lrng Private DefVal InlineAuto ""
+               elemUpd = Lam [ValueBinder elemName Nothing Nothing erng erng]
+                             (replaceIndexed target iexpr (Var elemName False erng) rexpr) False erng
+               vecUpd  = Lam [ValueBinder vecName Nothing Nothing lrng lrng]
+                             (App (Var nameUnsafeIndexUpdate False arng)
+                                  [(Nothing,Var vecName False lrng), (Nothing,Var idxName False irng), (Nothing,elemUpd)] erng) False erng
+               update  = App (Var nameLocalUpdate False arng) [byrefV, (Nothing,vecUpd)] rng
+           inferExpr propagated expect (Bind idxDef update rng)
 
     freshRefType
       = do hvar <- Op.freshTVar kindHeap Meta
@@ -1228,29 +1278,51 @@ inferApp propagated expect fun nargs rng
                                     -- traceDefDoc $ \penv -> text "done propagate:" <+> ppType penv sftp1 <.> comma <+> ppTvs penv free1
                                     return res
 
+           -- The `max-effects` constraints of the call are solved right after its arguments, while the
+           -- effect they constrain is still the exact effect of those arguments.
+           evCoref <- solveMaxEffectsFor
+                        [Core.getName tn | tn <- Core.tnamesList (CoreVar.freeLocals coreArgs), isImplicitConstraintEvidenceName (Core.getName tn)]
+
+           -- A function with a `max-effects` parameter now has the closed effect of its arguments
+           -- at this call: open it to the effect of the context, as any function with a closed effect.
+           spars    <- mapM (subst . snd) pars
+           sfunEff  <- subst funEff
+           (fcoreOpen,ftpOpen,funEffOpen)
+             <- let (ls,tl) = extractOrderedEffect sfunEff
+                in if (any isMaxEffectsType spars && isEffectEmpty tl)
+                     then do -- a label of the arguments may equal one of the function itself
+                             openEff <- effectExtends (nubBy matchType ls) <$> Op.freshEffect
+                             sftp1   <- subst ftp
+                             case splitFunType sftp1 of
+                               Just (fpars,_,fres) -> let ftpOpen = TFun fpars openEff fres
+                                                      in return (Core.openEffectExpr sfunEff openEff sftp1 ftpOpen fcore, ftpOpen, openEff)
+                               _                   -> return (fcore,ftp,funEff)
+                     else return (fcore,ftp,funEff)
+
            -- ensure arguments are evaluated in the declaration order
-           core <- case shortCircuit fcore coreArgs of
+           core <- fmap evCoref $
+                   case shortCircuit fcoreOpen coreArgs of
                     Just cexpr -> return cexpr
                     Nothing ->
                       -- ensure named arguments are evaluated in the correct order
                       if (monotonic (map fst iargs) || all Core.isTotal coreArgs)
-                        then return (coreApp fcore coreArgs)
+                        then return (coreApp fcoreOpen coreArgs)
                         else do -- let bind in evaluation order
                                 vars <- mapM (\_ -> uniqueName "arg") iargs
                                 let vargs = zip vars [(i,carg) | (carg,(i,_)) <- zip coreArgs iargs]
                                     eargs = sortBy (\(_,(i,_)) (_,(j,_)) -> compare i j) vargs
                                     defs  = [Core.DefNonRec (Core.Def var (Core.typeOf arg) arg Core.Private DefVal InlineAuto rangeNull "") | (var,(_,arg)) <- eargs]
                                     cargs = [Core.Var (Core.TName var (Core.typeOf arg)) Core.InfoNone | (var,(_,arg)) <- vargs]
-                                if (Core.isTotal fcore)
-                                then return (Core.makeLet defs (coreApp fcore cargs))
+                                if (Core.isTotal fcoreOpen)
+                                then return (Core.makeLet defs (coreApp fcoreOpen cargs))
                                 else do fname <- uniqueName "fct"
-                                        let fdef = Core.DefNonRec (Core.Def fname ftp fcore Core.Private (defFun [] {-all own, TODO: maintain borrow annotations?-}) InlineAuto rangeNull "")
-                                            fvar = Core.Var (Core.TName fname ftp) Core.InfoNone
+                                        let fdef = Core.DefNonRec (Core.Def fname ftpOpen fcoreOpen Core.Private (defFun [] {-all own, TODO: maintain borrow annotations?-}) InlineAuto rangeNull "")
+                                            fvar = Core.Var (Core.TName fname ftpOpen) Core.InfoNone
                                         return (Core.Let (fdef:defs) (coreApp fvar cargs))
            -- take top effect
            -- todo: sub effecting should add core terms
            topEff <- inferUnifies (checkEffect rng) ((getRange fun, eff1) : zip (map (getRangeArg . snd) iargs) effArgs)
-           inferUnify (checkEffectSubsume rng) (getRange fun) funEff topEff
+           inferUnify (checkEffectSubsume rng) (getRange fun) funEffOpen topEff
            -- traceDoc $ \env -> (text " ** effects: " <+> tupled (map (ppType env) ([topEff, funEff, eff1] ++ effArgs)))
 
            -- instantiate or generalize result type
@@ -2078,6 +2150,7 @@ checkOptionalTotal = Check "default value expression must be total"
 checkInject     = Check "inject expects a parameter-less function argument"
 
 checkEffect        = Infer
+
 checkEffectSubsume = Check "effect cannot be subsumed"
 
 checkReturnResult  = Check "function returns values of different types"
@@ -2590,6 +2663,87 @@ unzipx4 acc1 acc2 acc3 acc4 ((x,y,z,zz):xs) = unzipx4 (x:acc1) (y:acc2) (z:acc3)
 ppProp env Nothing = text "(nothing)"
 ppProp env (Just (tp,_))  = ppType env tp
 
+
+-- | Is this the type of a `max-effects` constraint parameter?
+isMaxEffectsType :: Type -> Bool
+isMaxEffectsType tp
+  = case expandSyn tp of
+      TApp (TCon tc) [_,_] -> typeConName tc == nameTypeMaxEffects
+      _ -> False
+
+
+-- | Is this the type of a local variable holding a vector?
+isTypeLocalVectorVar :: Type -> Bool
+isTypeLocalVectorVar tp
+  = case expandSyn tp of
+      TApp (TCon tc) [_,content] | typeConName tc == nameTpLocalVar
+        -> case expandSyn content of
+             TApp (TCon vc) [_] -> typeConName vc == nameTpVector
+             _ -> False
+      _ -> False
+
+-- | `replaceIndexed v i x e` replaces each `v[i]` in `e` with `x`, for `v[i] := e` (see `inferIndexUpdate`).
+-- Only an index that is a variable or a literal is replaced: another index expression may not evaluate to the same index again.
+-- It does not look under a binder of `v` or of the index variable, where `v[i]` names another entry.
+-- Leaving a `v[i]` in place is always safe: any use of `v` left in `e` is rejected by the effect check of `@local-update`.
+replaceIndexed :: Name -> Expr Type -> Expr Type -> Expr Type -> Expr Type
+replaceIndexed target iexpr x expr
+  = case stripParens iexpr of
+      Var iname False _ -> go [target,iname] expr
+      Lit _             -> go [target] expr
+      _                 -> expr
+  where
+    stripParens (Parens e _ _ _) = stripParens e
+    stripParens e                = e
+
+    isIndexed (Var iname _ _) [(Nothing,v),(Nothing,i)]
+      = iname == nameIndex &&
+        (case stripParens v of
+           Var n False _ -> n == target
+           _             -> False) &&
+        (case (stripParens iexpr, stripParens i) of
+           (Var n False _, Var m False _) -> n == m
+           (Lit l1, Lit l2)               -> litEq l1 l2
+           _                              -> False)
+    isIndexed _ _ = False
+
+    litEq (LitInt i _)    (LitInt j _)    = i == j
+    litEq (LitChar c _)   (LitChar d _)   = c == d
+    litEq (LitString s _) (LitString t _) = s == t
+    litEq _ _                             = False
+
+    go names e
+      = let rec       = go names
+            binds ns  = any (`elem` names) ns
+            recDef d  = d{ defBinder = (defBinder d){ binderExpr = rec (binderExpr (defBinder d)) } }
+            recBranch b@(Branch pat guards)
+              | binds (patternNames pat) = b
+              | otherwise                = Branch pat [Guard (rec t) (rec g) | Guard t g <- guards]
+        in case e of
+             App f nargs r | isIndexed f nargs -> x
+                           | otherwise          -> App (rec f) [(n, rec a) | (n,a) <- nargs] r
+             Lam pars body top r | binds (map binderName pars) -> e
+                                 | otherwise                    -> Lam pars (rec body) top r
+             Let (DefNonRec d) body r -> Let (DefNonRec (recDef d)) (if binds [defName d] then body else rec body) r
+             Let (DefRec ds) body r   | binds (map defName ds) -> e
+                                      | otherwise              -> Let (DefRec (map recDef ds)) (rec body) r
+             Bind d body r            -> Bind (recDef d) (if binds [defName d] then body else rec body) r
+             Ann e' tp r              -> Ann (rec e') tp r
+             Case e' brs lazy r       -> Case (rec e') (map recBranch brs) lazy r
+             Parens e' n s r          -> Parens (rec e') n s r
+             Inject tp e' b r         -> Inject tp (rec e') b r
+             Handler{}                -> e  -- may bind `v` in its local parameters or operation branches
+             _                        -> e
+
+    defName d = binderName (defBinder d)
+
+    patternNames pat
+      = case pat of
+          PatVar b         -> binderName b : patternNames (binderExpr b)
+          PatAnn p _ _     -> patternNames p
+          PatCon _ ps _ _  -> concatMap (patternNames . snd) ps
+          PatParens p _    -> patternNames p
+          _                -> []
 
 usesLocals :: S.NameSet -> Expr Type -> Bool
 usesLocals lvars expr

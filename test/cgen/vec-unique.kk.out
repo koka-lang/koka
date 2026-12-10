@@ -1,0 +1,22 @@
+map of a unique vector moves each entry into the function
+unique
+unique
+[1],[2]
+map of a shared vector copies it, so its entries are shared
+shared
+shared
+[1],[2]
+[0],[1]
+update of a unique vector moves the entry into the function
+unique
+[0],[2]
+v[i] := e moves the entry into e
+unique
+[0],[2]
+v[i] := e on a shared vector copies it, so the entry is shared
+shared
+[0],[2]
+[0],[1]
+v[i] ::= e reads the entry, so it is shared
+shared
+[0],[2]
