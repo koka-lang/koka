@@ -1,4 +1,4 @@
-type/hr1/auto: forall<e> (f : forall<a> (a) -> e a) -> e (forall<a> (a) -> e a)
+type/hr1/auto: (f : forall<a> (a) -> a) -> (forall<a> (a) -> a)
 type/hr1/choose: forall<a> (x : a, y : a) -> a
 type/hr1/headlist: forall<a> (xs : list<a>) -> exn a
 type/hr1/ids: list<forall<a> (a) -> a>
@@ -10,8 +10,8 @@ type/hr1/test3a: forall<a,e> list<(a) -> e a>
 type/hr1/test4: forall<a> () -> exn ((a) -> a)
 type/hr1/test4a: () -> list<forall<a> (a) -> a>
 type/hr1/test5: () -> exn list<forall<a> (a) -> a>
-type/hr1/test6: forall<e> () -> ((x : forall<a> (a) -> e a) -> e (forall<a> (a) -> e a))
-type/hr1/test6a: forall<e> () -> ((f : forall<a> (a) -> e a) -> e (forall<a> (a) -> e a))
+type/hr1/test6: () -> ((x : forall<a> (a) -> a) -> (forall<a> (a) -> a))
+type/hr1/test6a: () -> ((f : forall<a> (a) -> a) -> (forall<a> (a) -> a))
 type/hr1/test7: forall<a,e> () -> ((f : forall<b> (b) -> b) -> ((a) -> e a))
 type/hr1/test8: () -> list<forall<a> (a) -> a>
 type/hr1/test8a: () -> list<forall<a> (a) -> a>
