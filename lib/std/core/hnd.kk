@@ -307,20 +307,24 @@ extern yield-prompt( m: marker<e,r> ) : yld<e,a,r>
   c  "kk_yield_prompt"
   js "_yield_prompt"
 
-extern yield-to-prim( m : marker<e1,r>, clause : (resume-result<b,r> -> e1 r) -> e1 r ) : e (() -> b)
+extern yield-to-prim( m : marker<e1,r>, clause : resume-context<b,e1,e1,a,r> -> e1 r ) : e (() -> b)
   c  "kk_yield_to"
   js "$std_core_hnd._yield_to"
 
-extern yield-to-final( m : marker<e1,r>, clause : (resume-result<b,r> -> e1 r) -> e1 r ) : e b
+extern yield-to-final-prim( m : marker<e1,r>, clause : resume-context<b,e1,e1,a,r> -> e1 r ) : e b
   c  "kk_yield_final"
   js "$std_core_hnd._yield_final"
 
-noinline fun yield-to( m : marker<e1,r>, clause : (resume-result<b,r> -> e1 r) -> e1 r ) : e1 b
+noinline fun yield-to( m : marker<e1,r>, clause : resume-context<b,e1,e1,a,r> -> e1 r ) : e1 b
   //val w0 = evv-get()
   val g : () -> _b = yield-to-prim(m, clause)
   yield-extend fn(f)
     // val keep1 = guard(w0)  // check the evidence is correctly restored
     f()
+
+// Yield final to the handler of `m`: the clause gets no resumption.
+inline fun yield-to-final( m : marker<e1,r>, clause : () -> e1 r ) : e b
+  yield-to-final-prim(m, fn(_rc) clause())
 
 abstract struct yield-context( yld : any )
 
@@ -362,24 +366,15 @@ inline extern cast-ev4( f:(a1,a2,a3,a4) -> e1 b) : ((a1,a2,a3,a4) -> e0 b)
 inline extern cast-ev5( f:(a1,a2,a3,a4,a5) -> e1 b) : ((a1,a2,a3,a4,a5) -> e0 b)
   inline "#1"
 
-// On a `Shallow` resume, `prompt` returns the action's result (of type `a`) as if it had type `r`;
-// `resume-shallow` casts it back.
-inline extern cast-shallow-cont( cont : (() -> b) -> e a ) : ((() -> b) -> e r)
-  inline "#1"
-
-inline extern cast-shallow-resume( k : resume-result<b,r> -> e r ) : ((resume-result<b,r>) -> e0 a)
-  inline "#1"
-
 value type resume-result<b,r>
   Deep( result: b )
-  Shallow( result: b )
   Finalize( result : r )
 
 value type yld<e,a,r>
   Pure
   YieldingFinal
   Yielding
-  Yield<b>(clause : (resume-result<b,r> -> e r) -> e r, cont : (() -> b) -> e a)
+  Yield<b>(clause : resume-context<b,e,e,a,r> -> e r, cont : (() -> b) -> e a)
 
 extern guard(w : evv<e> ) : e ()
   c  inline "kk_evv_guard(#1,kk_context())"
@@ -416,14 +411,12 @@ fun prompt( w0 : evv<e0>,  w1 : evv<e0>, ev : ev<h>, m : marker<e0,r>, ret: a ->
             val w1' = if evv-eq(w0,w0') then w1 else evv-insert(w0',ev)
             evv-set(w1')
             prompt(w0',w1',ev,pretend-decreasing(m),ret,cont({x}))
-          Shallow(x) ->
-            cast-shallow-cont(cont)({x})  // the action's result, without the return clause: see `resume-shallow`
           Finalize(x) ->
             val w0' = evv-get()  // if not using scoped resumptions, w0' may be different from w0
             val w1' = if evv-eq(w0,w0') then w1 else evv-insert(w0',ev)
             evv-set(w1')
-            prompt(w0',w1',ev,pretend-decreasing(m),ret,cont({ yield-to-final(m, fn(_k) x) }))
-      clause(resume) // TODO: we should exit prompt first, and then execute clause to use constant stack space when resuming
+            prompt(w0',w1',ev,pretend-decreasing(m),ret,cont({ yield-to-final(m, fn() x) }))
+      clause(ResumeContext(resume,cont)) // TODO: we should exit prompt first, and then execute clause to use constant stack space when resuming
 
 pub noinline fun @hhandle( tag:htag<h>, h : h<e,r>, ret: a -> e r, action : () -> e1 a ) : e r
   // insert new evidence for our handler
@@ -557,14 +550,20 @@ fun initially-prompt( init : (int) -> e (), res : a ) : e a
 // The resumption of an operation, with `b` the operation's result type, `e` the effect of the handler
 // (and its clauses), `e0` the effect of the handled action, `a` the result type of the action (the
 // result of `resume-shallow`, before the return clause), and `r` the result type of the handler.
-abstract value struct resume-context<b,e::E,e0::E,a,r>( k : resume-result<b,r> -> e r )
+// `k` resumes under the handler; `cont` is the continuation of the action without the handler.
+abstract value struct resume-context<b,e::E,e0::E,a,r>( k : resume-result<b,r> -> e r, cont : (() -> b) -> e0 a )
+
+// `prompt` builds the context at the handler's effect; the continuation runs at the effect of the action.
+inline fun action-context( rc : resume-context<b,e,e,a,r> ) : resume-context<b,e,e0,a,r>
+  match rc
+    ResumeContext(k,cont) -> ResumeContext(k,cast-ev1(cont))
 
 pub fun resume( r : resume-context<b,e,e0,a,r>, x : b ) : e r
   (r.k)(Deep(x))
 
 // Resume without the handler, as in Frank: the result is the action's result (the return clause is not applied).
 pub fun resume-shallow( r : resume-context<b,e,e0,a,r>, x : b ) : e0 a
-  cast-shallow-resume(r.k)(Shallow(x))
+  (r.cont)({x})
 
 
 pub fun finalize( r : resume-context<b,e,e0,a,r>, x : r ) : e r
@@ -615,7 +614,7 @@ noinline fun under1x( ev : ev<h>, op : a -> e b, x : a ) : e b
   y
 
 pub fun clause-control-raw1( op : (x:a, r: resume-context<b,e,e0,a0,r>) -> e r ) : clause1<a,b,h,e,r>
-  Clause1(fn(m,_ev,x){ yield-to(m, fn(k){ op(x,ResumeContext(k)) } ) } )
+  Clause1(fn(m,_ev,x){ yield-to(m, fn(rc){ op(x,action-context(rc)) } ) } )
 
 fun get( ref: ref<h,a>) : <read<h>,div> a
   !ref
@@ -689,7 +688,7 @@ pub fun clause-control1( clause : (x:a, k: b -> e r) -> e r ) : clause1<a,b,e,r>
 
 // generic control clause
 pub fun clause-control1( clause : (x:a, k: b -> e r) -> e r ) : clause1<a,b,h,e,r>
-  Clause1(fn(m,_ev,x){ yield-to(m, fn(k) protect(x,clause,k) ) })
+  Clause1(fn(m,_ev,x){ yield-to(m, fn(rc) protect(x,clause,rc.k) ) })
 
 // tail-resumptive clause: resumes exactly once at the end
 // (these can be executed 'in-place' without capturing a resumption)
@@ -704,7 +703,7 @@ pub fun clause-tail-noop1<e,r,h,a,b>(op : a -> e b) : clause1<a,b,h,e,r>
 // clause that never resumes (e.g. an exception handler)
 // (these do not need to capture a resumption and execute finally clauses upfront)
 pub fun clause-never1( op : a -> e r ) : clause1<a,b,h,e,r>
-  Clause1(fn(m,_ev,x){ yield-to-final(m, fn(_k) op(x) ) })
+  Clause1(fn(m,_ev,x){ yield-to-final(m, fn() op(x) ) })
 
 
 //----------------------------------------------------------------
@@ -730,7 +729,7 @@ inline fun under0( ev : ev<i>, op : () -> e b) : e b
   y
 
 pub fun clause-control-raw0( op : resume-context<b,e,e0,a,r> -> e r ) : clause0<b,h,e,r>
-  Clause0(fn(m,_ev){ yield-to(m, fn(k){ op(ResumeContext(k)) } ) })
+  Clause0(fn(m,_ev){ yield-to(m, fn(rc){ op(action-context(rc)) } ) })
 
 /*
 pub fun clause-control0( op : (b -> e r) -> e r ) : clause0<b,e,r>
@@ -738,7 +737,7 @@ pub fun clause-control0( op : (b -> e r) -> e r ) : clause0<b,e,r>
 */
 
 pub fun clause-control0( op : (b -> e r) -> e r ) : clause0<b,h,e,r>
-  Clause0(fn(m,_ev){ yield-to(m, fn(k){ protect((),fn(_x,r){ op(r) }, k) }) })
+  Clause0(fn(m,_ev){ yield-to(m, fn(rc){ protect((),fn(_x,r){ op(r) }, rc.k) }) })
 
 
 pub fun clause-tail0<e,r,h,b>(op : () -> e b) : clause0<b,h,e,r>
@@ -751,7 +750,7 @@ pub fun clause-value(v : b) : clause0<b,h,e,r>
   Clause0(fn(_m,_ev){ v })
 
 pub fun clause-never0( op : () -> e r ) : clause0<b,h,e,r>
-  Clause0(fn(m,_ev){ yield-to-final(m, fn(_k){ op() }) })
+  Clause0(fn(m,_ev){ yield-to-final(m, fn(){ op() }) })
 
 //----------------------------------------------------------------
 // 2 arguments
@@ -774,11 +773,11 @@ fun protect2( x1 : a1, x2:a2, clause : (x:a1,x:a2, k: b -> e r) -> e r, k : resu
   protect-segment(resumed,NeedsFinalization(k),fn() clause(x1,x2,kprotect))
 
 pub fun clause-control2( clause : (x1:a1, x2:a2, k: b -> e r) -> e r ) : clause2<a1,a2,b,h,e,r>
-  Clause2(fn(m,_ev,x1,x2){ yield-to(m, fn(k){ protect2(x1,x2,clause,k) }) })
+  Clause2(fn(m,_ev,x1,x2){ yield-to(m, fn(rc){ protect2(x1,x2,clause,rc.k) }) })
 
 
 pub fun clause-control-raw2( op : (x1:a1, x2:a2, r: resume-context<b,e,e0,a,r>) -> e r ) : clause2<a1,a2,b,h,e,r>
-  Clause2(fn(m,_ev,x1,x2){ yield-to(m, fn(k){ op(x1,x2,ResumeContext(k)) } ) })
+  Clause2(fn(m,_ev,x1,x2){ yield-to(m, fn(rc){ op(x1,x2,action-context(rc)) } ) })
 
 pub fun clause-tail2<e,r,h,a1,a2,b>(op : (a1,a2) -> e b) : clause2<a1,a2,b,h,e,r>
   Clause2(fn(m,ev,x1,x2){ under2(ev,op,x1,x2) })
@@ -792,7 +791,7 @@ pub inline fun @perform2( evx : ev<h>, op : (forall<e1,r> h<e1,r> -> clause2<a,b
       Clause2(f) -> cast-clause2(f)(m,evx,x,y)
 
 pub fun clause-never2( op : (a1,a2) -> e r ) : clause2<a1,a2,b,h,e,r>
-  Clause2(fn(m,_ev,x1,x2){ yield-to-final(m, fn(_k){ op(x1,x2) }) })
+  Clause2(fn(m,_ev,x1,x2){ yield-to-final(m, fn(){ op(x1,x2) }) })
 
 
 //----------------------------------------------------------------
