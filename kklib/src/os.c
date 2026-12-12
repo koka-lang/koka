@@ -1003,6 +1003,21 @@ kk_string_t kk_os_app_path(kk_context_t* ctx) {
   }
 }
 
+#elif defined(__OpenBSD__) && OpenBSD >= 202610
+#include <unistd.h>
+kk_string_t kk_os_app_path(kk_context_t *ctx) {
+  char buf[PATH_MAX];
+  int ret = getexecpath(buf, PATH_MAX);
+  if (ret > 0) {
+    // failed, use fall back
+    return kk_os_app_path_generic(ctx);
+  }
+  else {
+    kk_string_t path = kk_string_alloc_from_qutf8(buf, ctx);
+    return path;
+  }
+}
+
 #elif defined(__linux__) || defined(__CYGWIN__) || defined(__sun) || defined(__DragonFly__) || defined(__NetBSD__) || defined(__FreeBSD__)
 #if defined(__sun)
 #define KK_PROC_SELF "/proc/self/path/a.out"
