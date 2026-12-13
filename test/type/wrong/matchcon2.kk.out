@@ -1,0 +1,6 @@
+test/type/wrong/matchcon2@kk(9, 5): type error: identifier Nil cannot be resolved@
+ context : Nil
+ inferred type: (@@@) -> _54
+ candidates : Nil: forall<a> pmap<a>
+ Nil: forall<a> list<a>
+ hint : give a type annotation or qualify the name?

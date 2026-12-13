@@ -16,7 +16,7 @@
 module Type.Infer (inferTypes, coreVarInfoFromNameInfo ) where
 
 import Lib.Trace hiding (traceDoc)
-import Data.List(partition,sortBy,sortOn,intersperse)
+import Data.List(partition,sortBy,sortOn,intersperse,intersect,nub)
 import qualified Data.List(find)
 import Data.Ord(comparing)
 import Data.Maybe(catMaybes,isJust)
@@ -1587,7 +1587,9 @@ inferCase :: Maybe (Type, Range) -> Expect -> Expr Type -> [Branch Type] -> Bool
 inferCase propagated expect expr branches isLazyMatch rng
   = -- trace " inferExpr.Case" $
     maybeInstantiateOrGeneralize rng (getRange branches) expect $
-    do (ctp,ceff,ccore0) <- allowReturn False $ disallowHole $ inferExpr Nothing Instantiated expr
+    do (ctp0,ceff,ccore0) <- allowReturn False $ disallowHole $ inferExpr Nothing Instantiated expr
+       -- An unknown scrutinee type is taken from the patterns as a whole, so a constructor name shared by several types resolves in every branch.
+       ctp <- pinMatchTypeFromPatterns (getRange expr) ctp0 branches
        -- infer branches
        let matchedNames = extractMatchedNames expr
            patkind = PatternOutermost isLazyMatch
@@ -1686,6 +1688,43 @@ getTypeName tp
       TCon tc           -> typeconName tc
       _                 -> failure ("Type.Infer.inferExpr.Case.getTypeName: not a valid scrutinee? " ++ show tp)
 
+
+-- When the scrutinee type is still a type variable, unify it with the one datatype that every branch's head constructor can belong to.
+-- Handlers resolve their operations the same way, from the whole set of clauses.
+-- A constructor name may be shared by several types (`Nil` of `list` and of a user type), and resolving each pattern on its own would report the first such pattern as ambiguous even when a later one decides the type.
+-- When no datatype or more than one fits, the type is left open and resolving the patterns reports the ambiguity.
+pinMatchTypeFromPatterns :: Range -> Type -> [Branch Type] -> Inf Type
+pinMatchTypeFromPatterns rng ctp branches
+  = do sctp <- subst ctp
+       case sctp of
+         TVar _ ->
+           do gamma <- getGamma
+              -- the datatypes each branch's head constructor could belong to
+              let candsOf cn = [ (conInfoName (infoCon info), conInfoTypeName (infoCon info), infoType info)
+                               | (_,info) <- gammaLookup cn gamma, isInfoCon info ]
+                  perHead    = [ cands | b <- branches, cn <- headCons (branchPattern b)
+                               , let cands = candsOf cn, not (null cands) ]
+                  -- the datatypes that fit every head constructor
+                  consistent = case map (nub . map snd3) perHead of
+                                 []     -> []
+                                 (s:ss) -> foldl intersect s ss
+              case consistent of
+                [tn] | (sch:_) <- [ sch | cands <- perHead, (_,t,sch) <- cands, t == tn ]
+                     -> do (rho,_,_) <- instantiate rng sch
+                           inferUnify (Infer rng) rng ctp (resultOf rho)
+                           subst ctp
+                _    -> return ctp
+         _ -> return ctp
+  where
+    headCons (PatCon name _ _ _) = [name]
+    headCons (PatAnn p _ _)      = headCons p
+    headCons (PatParens p _)     = headCons p
+    headCons (PatVar b)          = headCons (binderExpr b)
+    headCons _                   = []
+
+    snd3 (_,b,_) = b
+    resultOf (TFun _ _ r) = r
+    resultOf t            = t
 
 inferBranch :: PatternKind -> Maybe (Type,Range) -> Type -> Range -> [Name] -> Branch Type -> Inf ([(Type,Effect)],Core.Branch)
 inferBranch patkind propagated matchType matchRange matchedNames branch@(Branch pattern guards)

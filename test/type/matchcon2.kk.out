@@ -1,0 +1,7 @@
+type/matchcon2/Nil: forall<a> pmap<a>
+type/matchcon2/Tree: forall<a> (root : list<a>) -> pmap<a>
+type/matchcon2/is-nil: forall<a> (pmap : pmap<a>) -> bool
+type/matchcon2/is-tree: forall<a> (pmap : pmap<a>) -> bool
+type/matchcon2/lsize: forall<a> (xs : list<a>) -> int
+type/matchcon2/main: () -> console ()
+type/matchcon2/size: forall<a> (t : pmap<a>) -> int
