@@ -136,7 +136,7 @@ kk_box_t        kk_fatal_resume_final(kk_context_t* ctx);
 kk_box_t        kk_yield_cont( kk_function_t next, kk_context_t* ctx );
 kk_box_t        kk_yield_extend( kk_function_t next, kk_context_t* ctx );
 kk_box_t        kk_yield_final( kk_marker_t m, kk_function_t clause, kk_context_t* ctx );
-kk_function_t   kk_yield_to( kk_marker_t m, kk_function_t clause, kk_context_t* ctx );
+kk_unit_t       kk_yield_to( kk_marker_t m, kk_function_t clause, kk_context_t* ctx );
 struct kk_std_core_hnd_yld_s  kk_yield_prompt( kk_marker_t m, kk_context_t* ctx );
 
 kk_box_t        kk_yield_capture(kk_context_t* ctx);

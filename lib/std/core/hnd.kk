@@ -307,7 +307,7 @@ extern yield-prompt( m: marker<e,r> ) : yld<e,a,r>
   c  "kk_yield_prompt"
   js "_yield_prompt"
 
-extern yield-to-prim( m : marker<e1,r>, clause : resume-context<b,e1,e1,a,r> -> e1 r ) : e (() -> b)
+extern yield-to-prim( m : marker<e1,r>, clause : resume-context<b,e1,e1,a,r> -> e1 r ) : e ()
   c  "kk_yield_to"
   js "$std_core_hnd._yield_to"
 
@@ -317,7 +317,7 @@ extern yield-to-final-prim( m : marker<e1,r>, clause : resume-context<b,e1,e1,a,
 
 noinline fun yield-to( m : marker<e1,r>, clause : resume-context<b,e1,e1,a,r> -> e1 r ) : e1 b
   //val w0 = evv-get()
-  val g : () -> _b = yield-to-prim(m, clause)
+  yield-to-prim(m, clause)
   yield-extend fn(f)
     // val keep1 = guard(w0)  // check the evidence is correctly restored
     f()

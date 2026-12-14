@@ -378,14 +378,14 @@ kk_box_t kk_yield_cont( kk_function_t f, kk_context_t* ctx ) {
   return kk_box_any(ctx);
 }
 
-kk_function_t kk_yield_to( kk_marker_t m, kk_function_t clause, kk_context_t* ctx ) {
+kk_unit_t kk_yield_to( kk_marker_t m, kk_function_t clause, kk_context_t* ctx ) {
   kk_yield_t* yield = &ctx->yield;
   kk_assert_internal(!kk_yielding(ctx)); // already yielding
   ctx->yielding = KK_YIELD_NORMAL;
   yield->marker = m;
   yield->clause = clause;
   yield->conts_count = 0;
-  return kk_datatype_unbox(kk_box_any(ctx));
+  return kk_Unit;
 }
 
 kk_box_t kk_yield_final( kk_marker_t m, kk_function_t clause, kk_context_t* ctx ) {
