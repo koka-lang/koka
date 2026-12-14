@@ -991,7 +991,7 @@ genScanFieldTests lastIdx ((con,conRepr,conFields,scanCount),idx)
 genDupDropX :: Bool -> Name -> DataInfo -> DataRepr -> [(ConInfo,ConRepr,[(Name,Type)],Int)] -> Asm ()
 genDupDropX isDup name info dataRepr conInfos
   = emitToH $
-     text "static inline"
+     text (if isDup then "static inline kk_decl_always_inline" else "static inline")
      <+> (if isDup then ppName name <+> ppName name <.> text "_dup" else text "void" <+> ppName name <.> text "_drop")
      <.> parameters [ppName name <+> text "_x"]
      <+> block (vcat (dupDropTests))

@@ -78,7 +78,7 @@ static inline void kk_bytes_drop(kk_bytes_t b, kk_context_t* ctx) {
   kk_datatype_drop(b, ctx);
 }
 
-static inline kk_bytes_t kk_bytes_dup(kk_bytes_t b, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_bytes_t kk_bytes_dup(kk_bytes_t b, kk_context_t* ctx) {
   return kk_datatype_dup(b,ctx);
 }
 
