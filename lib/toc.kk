@@ -38,6 +38,9 @@ pub import std/num/decimal
 pub import std/num/ddouble
 pub import std/num/random
 
+pub import std/data/imap
+pub import std/data/iset
+
 pub import std/time
 pub import std/time/timestamp
 pub import std/time/astro
