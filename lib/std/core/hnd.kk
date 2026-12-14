@@ -362,6 +362,14 @@ inline extern cast-ev4( f:(a1,a2,a3,a4) -> e1 b) : ((a1,a2,a3,a4) -> e0 b)
 inline extern cast-ev5( f:(a1,a2,a3,a4,a5) -> e1 b) : ((a1,a2,a3,a4,a5) -> e0 b)
   inline "#1"
 
+// On a `Shallow` resume, `prompt` returns the action's result (of type `a`) as if it had type `r`;
+// `resume-shallow` casts it back.
+inline extern cast-shallow-cont( cont : (() -> b) -> e a ) : ((() -> b) -> e r)
+  inline "#1"
+
+inline extern cast-shallow-resume( k : resume-result<b,r> -> e r ) : ((resume-result<b,r>) -> e0 a)
+  inline "#1"
+
 value type resume-result<b,r>
   Deep( result: b )
   Shallow( result: b )
@@ -409,7 +417,7 @@ fun prompt( w0 : evv<e0>,  w1 : evv<e0>, ev : ev<h>, m : marker<e0,r>, ret: a ->
             evv-set(w1')
             prompt(w0',w1',ev,pretend-decreasing(m),ret,cont({x}))
           Shallow(x) ->
-            yield-bind( cont({x}), fn(y) ret(y) )
+            cast-shallow-cont(cont)({x})  // the action's result, without the return clause: see `resume-shallow`
           Finalize(x) ->
             val w0' = evv-get()  // if not using scoped resumptions, w0' may be different from w0
             val w1' = if evv-eq(w0,w0') then w1 else evv-insert(w0',ev)
@@ -546,16 +554,20 @@ fun initially-prompt( init : (int) -> e (), res : a ) : e a
 // Resume context
 // -------------------------------------------
 
-abstract value struct resume-context<b,e::E,e0::E,r>( k : resume-result<b,r> -> e r )
+// The resumption of an operation, with `b` the operation's result type, `e` the effect of the handler
+// (and its clauses), `e0` the effect of the handled action, `a` the result type of the action (the
+// result of `resume-shallow`, before the return clause), and `r` the result type of the handler.
+abstract value struct resume-context<b,e::E,e0::E,a,r>( k : resume-result<b,r> -> e r )
 
-pub fun resume( r : resume-context<b,e,e0,r>, x : b ) : e r
+pub fun resume( r : resume-context<b,e,e0,a,r>, x : b ) : e r
   (r.k)(Deep(x))
 
-pub fun resume-shallow( r : resume-context<b,e,e0,r>, x : b ) : e0 r
-  cast-ev1(r.k)(Shallow(x))
+// Resume without the handler, as in Frank: the result is the action's result (the return clause is not applied).
+pub fun resume-shallow( r : resume-context<b,e,e0,a,r>, x : b ) : e0 a
+  cast-shallow-resume(r.k)(Shallow(x))
 
 
-pub fun finalize( r : resume-context<b,e,e0,r>, x : r ) : e r
+pub fun finalize( r : resume-context<b,e,e0,a,r>, x : r ) : e r
   //finalize(r.k,x)
   (r.k)(Finalize(x))
 
@@ -602,7 +614,7 @@ noinline fun under1x( ev : ev<h>, op : a -> e b, x : a ) : e b
   evv-set(w0)
   y
 
-pub fun clause-control-raw1( op : (x:a, r: resume-context<b,e,e0,r>) -> e r ) : clause1<a,b,h,e,r>
+pub fun clause-control-raw1( op : (x:a, r: resume-context<b,e,e0,a0,r>) -> e r ) : clause1<a,b,h,e,r>
   Clause1(fn(m,_ev,x){ yield-to(m, fn(k){ op(x,ResumeContext(k)) } ) } )
 
 fun get( ref: ref<h,a>) : <read<h>,div> a
@@ -717,7 +729,7 @@ inline fun under0( ev : ev<i>, op : () -> e b) : e b
   if yielding() return yield-cont( fn(cont,res) under1(ev,cont,res) )
   y
 
-pub fun clause-control-raw0( op : resume-context<b,e,e0,r> -> e r ) : clause0<b,h,e,r>
+pub fun clause-control-raw0( op : resume-context<b,e,e0,a,r> -> e r ) : clause0<b,h,e,r>
   Clause0(fn(m,_ev){ yield-to(m, fn(k){ op(ResumeContext(k)) } ) })
 
 /*
@@ -765,7 +777,7 @@ pub fun clause-control2( clause : (x1:a1, x2:a2, k: b -> e r) -> e r ) : clause2
   Clause2(fn(m,_ev,x1,x2){ yield-to(m, fn(k){ protect2(x1,x2,clause,k) }) })
 
 
-pub fun clause-control-raw2( op : (x1:a1, x2:a2, r: resume-context<b,e,e0,r>) -> e r ) : clause2<a1,a2,b,h,e,r>
+pub fun clause-control-raw2( op : (x1:a1, x2:a2, r: resume-context<b,e,e0,a,r>) -> e r ) : clause2<a1,a2,b,h,e,r>
   Clause2(fn(m,_ev,x1,x2){ yield-to(m, fn(k){ op(x1,x2,ResumeContext(k)) } ) })
 
 pub fun clause-tail2<e,r,h,a1,a2,b>(op : (a1,a2) -> e b) : clause2<a1,a2,b,h,e,r>
@@ -794,7 +806,7 @@ fun xperform1( ev : ev<h>, op : (forall<e1,r> h<e1,r> -> clause1<a,b,h,e1,r>), x
     Ev(_tag,m,h,_w) -> match h.op
       Clause1(f) -> cast-clause1(f)(m,ev,x)
 
-pub fun clause-control-raw3( op : (x1:a1, x2:a2, x3:a3, r: resume-context<b,e,e0,r>) -> e r ) : clause1<(a1,a2,a3),b,h,e,r>
+pub fun clause-control-raw3( op : (x1:a1, x2:a2, x3:a3, r: resume-context<b,e,e0,a,r>) -> e r ) : clause1<(a1,a2,a3),b,h,e,r>
   clause-control-raw1( fn((x1,x2,x3),r){ op(x1,x2,x3,r) } )
 
 pub fun clause-control3( op : (x1:a1, x2:a2, x3:a3, k: b -> e r) -> e r ) : clause1<(a1,a2,a3),b,h,e,r>
