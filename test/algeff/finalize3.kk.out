@@ -1,0 +1,45 @@
+finally 1b
+finally 1a
+42
+finally 2
+error: in clause
+finally 3
+7
+log4: from finally
+99
+finally 5 true
+finally 5 false
+[5,5]
+finally 6
+error: from finally
+finally 7
+[True]
+finally 8 before
+8
+finally 9
+finally 9
+[1,2]
+log10: finally 10
+10
+ 
+algeff/finalize3/abort: forall<a> () -> abort a
+algeff/finalize3/body2: () -> <console,exn> string
+algeff/finalize3/body6: () -> <console,exn> int
+algeff/finalize3/flip: () -> choose bool
+algeff/finalize3/log: (s : string) -> logger ()
+algeff/finalize3/mabort: forall<a> () -> mixed a
+algeff/finalize3/main: () -> console ()
+algeff/finalize3/mlog: (s : string) -> mixed ()
+algeff/finalize3/mtick: () -> mixed ()
+algeff/finalize3/rstop: () -> rawstop int
+algeff/finalize3/test1: () -> console int
+algeff/finalize3/test10: () -> console int
+algeff/finalize3/test2: () -> console string
+algeff/finalize3/test3: () -> console int
+algeff/finalize3/test4: () -> console int
+algeff/finalize3/test5: () -> console list<int>
+algeff/finalize3/test6: () -> console string
+algeff/finalize3/test7: () -> console list<bool>
+algeff/finalize3/test8: () -> console int
+algeff/finalize3/test9: () -> console list<int>
+algeff/finalize3/tick: () -> tick ()
