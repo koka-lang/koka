@@ -1,0 +1,5 @@
+[2,1,3]
+[7,6]
+[5,4]
+test/cgen/fip-impossible@kk(17, 9): warning: fip fun swap-head-partial: calling a non-fip function: error-pattern
+test/cgen/fip-impossible@kk(17, 9): warning: fip fun swap-head-partial: binding a wildcard pattern of type list<int> causes deallocation

@@ -39,7 +39,7 @@ import Common.NamePrim( nameTpOptional, nameOptional, nameOptionalNone, nameCopy
                       , nameMaskAt, nameMaskBuiltin, nameEvvIndex, nameHTag, nameTpHTag, nameTpEv
                       , nameInternalInt32, nameOr, nameAnd, nameEffectOpen
                       , nameCCtxCreate, nameCCtxHoleCreate, isNameTuple
-                      , nameCoreFileLine, nameCoreFileFile, nameCoreFileModule, makeTpHandled
+                      , nameCoreFileLine, nameCoreFileFile, nameCoreFileModule, nameCoreFileFileLine, makeTpHandled
                        )
 import Common.Range
 import Common.Unique
@@ -1561,12 +1561,15 @@ inferVarName propagated expect name rng isRhs (qname,tp,info)
 
 compilationConstants :: [(Name,(Type,Name -> Range -> Core.Expr))]
 compilationConstants
-  = [(nameCoreFileFile,   (typeString, \mod rng ->
-        -- Core.Lit (Core.LitString (sourceName (rangeSource rng))))),
-        Core.Lit (Core.LitString (showPlain mod ++ ".kk")))),  -- for now, use the module name to not leak info of a dev system
+  = [(nameCoreFileFile,   (typeString, \mod rng -> Core.Lit (Core.LitString (fileName mod)))),
      (nameCoreFileLine,   (typeInt, \mod rng -> Core.Lit (Core.LitInt (toInteger (posLine $ rangeStart rng))))),
+     (nameCoreFileFileLine, (typeString, \mod rng ->
+        Core.Lit (Core.LitString (fileName mod ++ "(" ++ show (posLine $ rangeStart rng) ++ ")")))),
      (nameCoreFileModule, (typeString, \mod rng -> Core.Lit (Core.LitString (showPlain mod))))
    ]
+  where
+    -- for now, use the module name to not leak info of a dev system
+    fileName mod = showPlain mod ++ ".kk"
 
 etaExpand :: Int -> Range -> ((Expr t -> Expr t) -> Expr t) -> Expr t
 etaExpand n range fbody

@@ -38,7 +38,7 @@ import qualified Core.Core as Core
 import Core.Pretty
 import Core.CoreVar
 import Core.Borrowed ( Borrowed, borrowedLookup, borrowedLookupFip )
-import Common.NamePrim (nameEffectEmpty, nameTpDiv, nameEffectOpen, namePatternMatchError, nameTpException, nameTpPartial, nameTrue,
+import Common.NamePrim (nameEffectEmpty, nameTpDiv, nameEffectOpen, nameImpossible, nameTpException, nameTpPartial, nameTrue,
                         nameCCtxSetCtxPath, nameFieldAddrOf, nameTpInt,
                         nameLazyMemoizeTarget,nameLazyLeave,nameLazyEnter,nameLazyMemoize, nameCoreDebug)
 import Data.Ratio
@@ -147,13 +147,13 @@ chkModCons args
 chkBranches :: [Expr] -> [Branch] -> Chk ()
 chkBranches scrutinees branches
   = do whichBorrowed <- mapM isBorrowedScrutinee scrutinees
-       let branches' = filter (not . isPatternMatchError) branches
+       let branches' = filter (not . isUnreachableBranch) branches
        let stypes = map typeOf scrutinees
        outs <- mapM (extractOutput . chkBranch whichBorrowed stypes) branches'
        gamma2 <- joinContexts (map branchPatterns branches') outs
        writeOutput gamma2
        withBorrowed (S.map getName $ M.keysSet $ gammaNm gamma2) $
-         withTailModProduct branches' $ -- also filter out pattern match errors
+         withTailModProduct branches' $ -- also filter out unreachable branches
            mapM_ chkScrutinee $ zip whichBorrowed scrutinees
 
 isBorrowedScrutinee :: Expr -> Chk ParamInfo
@@ -181,12 +181,21 @@ chkGuard (Guard test expr)
          withNonTail $ chkExpr test
        writeOutput out
 
--- | We ignore default branches that create a pattern match error
-isPatternMatchError :: Branch -> Bool
-isPatternMatchError (Branch pats [Guard (Con gname _) (App (App _ [TypeApp (Var (TName fnname _) _) _]) _)])
-  | all isPatWild pats && getName gname == nameTrue && fnname == namePatternMatchError = True
-  where isPatWild PatWild = True; isPatWild _ = False
-isPatternMatchError b = False
+-- | We ignore branches that end in a call of `std/core/debug/impossible` (possibly through `open`,
+-- after bindings of its arguments), whatever their patterns: the match compiler may have replaced
+-- a `_` by the remaining constructors. Such a path aborts and never returns.
+isUnreachableBranch :: Branch -> Bool
+isUnreachableBranch (Branch _ [Guard (Con gname _) body])
+  = getName gname == nameTrue && isImpossibleCall body
+isUnreachableBranch b = False
+
+isImpossibleCall :: Expr -> Bool
+isImpossibleCall expr
+  = case expr of
+      Let _ body -> isImpossibleCall body
+      App (TypeApp (Var (TName fnname _) _) _) _ -> fnname == nameImpossible
+      App (App (TypeApp (Var open _) _) [f]) args | getName open == nameEffectOpen -> isImpossibleCall (App f args)
+      _ -> False
 
 bindPattern :: (Pattern, Type) -> Output -> Chk Output
 bindPattern (PatCon cname pats crepr types _ _ _ _, tp) out
