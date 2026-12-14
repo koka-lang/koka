@@ -882,12 +882,18 @@ inferHandler propagated expect handlerSort handlerScoped allowMask
                      cname = case opSort of
                                OpVal -> fromValueOperationsName opName
                                _     -> opName
-                     capp  = App (Var clauseName False (rangeHide hrng))
-                                 [(Nothing,Parens (Lam cparamsx body False (getRange body)) cname prefix nameRng)] frng
+                     capp op = App (Var clauseName False (rangeHide hrng))
+                                   [(Nothing,Parens op cname prefix nameRng)] frng
                  -- addRangeInfo nameRng (RM.Id cname (RM.NIValue "fun" gtp "" False) [] False)
-                 return (Nothing, capp)
+                 return (capp, Lam cparamsx body False (getRange body))
 
-       clauses <- mapM clause (zip (sortBy opName branches) resumeArgs)
+       let sortedBranches = sortBy opName branches
+       (capps, clauseOps) <- unzip <$> mapM clause (zip sortedBranches resumeArgs)
+       -- the clauses of a linear handler are inferred first, under their own effect (see `linearClause`)
+       (ops, linearDefs) <- if labelIsLinear heff
+                              then unzip <$> mapM linearClause (zip sortedBranches clauseOps)
+                              else return (clauseOps, [])
+       let clauses = [(Nothing, capp op) | (capp, op) <- zip capps ops]
 
        let grng = rangeNull
        let handlerCon = let hcon = Var handlerConName False hrng
@@ -930,7 +936,9 @@ inferHandler propagated expect handlerSort handlerScoped allowMask
 
        -- and check the handle expression
        -- traceDoc $ \penv -> text "inferHander expr:" <+> text (show handlerExpr)
-       hres@(xhtp,_,_) <- inferExpr propagated expect handlerExpr
+       (xhtp,xheff,xhcore) <- extendInfGammaCore False (concat linearDefs) $
+                              inferExpr propagated expect handlerExpr
+       let hres = (xhtp, xheff, Core.makeLet (concat linearDefs) xhcore)
        htp <- subst xhtp
        -- traceDoc $ \penv -> text " the handler expr type: " <+> ppType penv htp <+> text ", prop: " <+> ppProp penv propagated
 
@@ -941,7 +949,7 @@ inferHandler propagated expect handlerSort handlerScoped allowMask
 
        if (not (labelIsLinear heff))
         then return ()
-        else checkLinearity effectName heffect branches hrng rng
+        else checkLinearity branches rng
 
        -- insert a mask<local> over the action?
        if True -- (not (containsLocalEffect heffect) || not allowMask)
@@ -973,31 +981,58 @@ removeLocalEffect penv funTp
            in quantifyType foralls (TFun argTps (foldr effectExtend tl (filter (\l -> labelName l /= nameTpLocal) ls)) resTp)
       _ -> failure $ "Type.Infer.removeLocaEffect: unexpected type:" ++ show (ppType penv funTp)
 
-checkLinearity effectName heffect branches hrng rng
-  = do checkLinearClauses
-       checkLinearEffect
-  where
-    checkLinearClauses
-      = mapM_ check branches
-      where
-        check hbranch
-          = if (hbranchSort hbranch <= OpFun) then return ()
-             else do penv <- getPrettyEnv
-                     contextError rng (hbranchPatRange hbranch)
-                        (text "operation" <+> ppName penv (hbranchName hbranch) <+>
-                         text ("needs to be linear but is handled in a non-linear way (as '" ++ show (hbranchSort hbranch) ++ "')"))
-                        [(text "hint",text "use a 'val' or 'fun' operation clause instead")]
+-- | A linear effect promises that its operations never yield (see `Core.isMonEffect`).
+-- A `val` or `fun` clause of a linear handler is therefore inferred on its own, before the
+-- handler: its effect must close to linear labels only, and the clause is bound to a local
+-- variable whose closed type is opened into the handler's effect where it is used.
+-- Unifying the clause with the handler's effect instead would let it call any function of
+-- the handler's effect tail, which may yield.
+linearClause :: (HandlerBranch Type, Expr Type) -> Inf (Expr Type, [Core.DefGroup])
+linearClause (branch, op) | hbranchSort branch > OpFun
+  = return (op, [])  -- reported by `checkLinearity`
+linearClause (branch, op)
+  = do let rng = hbranchNameRange branch
+       -- generalize, as the clause of a polymorphic operation must be polymorphic
+       (ctp,_,core) <- generalizeLinearClause rng $
+                       do (tp,eff,core) <- inferExpr Nothing Instantiated op
+                          ctp <- closeLinearClause branch =<< subst tp
+                          return (ctp,eff,core)
+       name <- uniqueName "clause"
+       return (Var name False rng, [Core.DefNonRec (Core.Def name ctp core Private DefVal InlineAuto rng "")])
 
-    checkLinearEffect
-      = do let (effs,tl) = extractEffectExtend heffect
-           --traceDoc $ \env -> text "operation" <+> text (show opName) <+> text ": " <+> niceType env effBranch -- hsep (map (\tp -> niceType env tp) effs)
-           case (dropWhile labelIsLinear effs) of
-             (e:_) -> do penv <- getPrettyEnv
-                         contextError rng hrng
-                            (text "handler for" <+> (ppName penv effectName) <+>
-                             text "needs to be linear but uses a non-linear effect:" <+> ppType penv e)
-                            [(text "hint",text "ensure only linear effects are used in a handler")]
-             [] -> return ()
+closeLinearClause :: HandlerBranch Type -> Type -> Inf Type
+closeLinearClause branch tp
+  = case splitFunType tp of
+      Just (_,eff,_)
+        -> do let (ls,tl) = extractEffectExtend eff
+                  rng = hbranchPatRange branch
+              case expandSyn tl of
+                TVar tv | isMeta tv -> inferUnify (Check "a clause of a linear handler has a closed effect" rng) rng effectEmpty tl
+                _ | isEffectEmpty tl -> return ()
+                  | otherwise -> clauseError (\penv -> text "has the effect" <+> niceType penv eff <.> text ", which may yield")
+              case filter (not . labelIsLinear) ls of
+                (l:_) -> clauseError (\penv -> text "uses the non-linear effect" <+> niceType penv l)
+                []    -> return ()
+              subst tp
+      Nothing -> failure ("Type.Infer.closeLinearClause: unexpected clause type: " ++ show tp)
+  where
+    clauseError msg
+      = do penv <- getPrettyEnv
+           contextError (hbranchPatRange branch) (hbranchPatRange branch)
+             (text "operation" <+> ppName penv (hbranchName branch) <+>
+              text "needs to be linear but its clause" <+> msg penv)
+             [(text "hint",text "a clause of a linear handler can only use linear effects")]
+
+checkLinearity branches rng
+  = mapM_ check branches
+  where
+    check hbranch
+      = if (hbranchSort hbranch <= OpFun) then return ()
+         else do penv <- getPrettyEnv
+                 contextError rng (hbranchPatRange hbranch)
+                    (text "operation" <+> ppName penv (hbranchName hbranch) <+>
+                     text ("needs to be linear but is handled in a non-linear way (as '" ++ show (hbranchSort hbranch) ++ "')"))
+                    [(text "hint",text "use a 'val' or 'fun' operation clause instead")]
 
 
 

@@ -70,7 +70,7 @@ module Type.InferMonad( Inf, InfGamma
                       , inferSubsume
                       , withSkolemized, checkSkolemEscape
                       , substImplicitConstraints
-                      , scopeImplicitConstraints
+                      , scopeImplicitConstraints, generalizeLinearClause
 
                       , typeError
                       , contextError
@@ -156,18 +156,30 @@ generalize contextRange range close inf
     -- so the evidence bindings it creates always enclose their occurrences.
     scopeImplicitConstraints $
     do res <- inf
-       generalizeX contextRange range close res
+       generalizeX tvsEmpty contextRange range close res
 
-generalizeX :: HasCallStack => Range -> Range -> Bool -> (Rho,Effect,Core.Expr) -> Inf (Scheme,Effect,Core.Expr )
-generalizeX contextRange range close (tp@(TForall _ _),eff,core0)
+-- | Generalize the clause of a linear handler (see `Type.Infer.linearClause`). Its pending implicit
+-- constraints are left to the enclosing scope, which may discharge them without divergence, so their
+-- type variables are not generalized.
+generalizeLinearClause :: HasCallStack => Range -> Inf (Rho,Effect,Core.Expr) -> Inf (Scheme,Effect,Core.Expr)
+generalizeLinearClause range inf
+  = scopeImplicitConstraints $
+    do res  <- inf
+       -- substitute the constraints, as closing the clause effect may have bound their metas
+       ics  <- getImplicitConstraints
+       updateSt (\st -> st{ iconstraints = ics })
+       generalizeX (fuv ics) range range False res
+
+generalizeX :: HasCallStack => Tvs -> Range -> Range -> Bool -> (Rho,Effect,Core.Expr) -> Inf (Scheme,Effect,Core.Expr )
+generalizeX keep contextRange range close (tp@(TForall _ _),eff,core0)
   = do stp  <- subst tp
        seff <- subst eff
        if (tvsIsEmpty (fuv stp))
         then return (tp,seff,core0)
         else do (rho,tvars,icore) <- instantiateNoEx range stp  -- instantiate first
-                generalizeX contextRange range close (rho,seff,icore core0)
+                generalizeX keep contextRange range close (rho,seff,icore core0)
 
-generalizeX contextRange range close (rho0,eff0,bodycore0)
+generalizeX keep contextRange range close (rho0,eff0,bodycore0)
   = do -- traceDefDoc $ \penv -> text "generalizing:" <+> Pretty.ppType penv rho0 <+> text "|" <+> Pretty.ppType penv eff0
        -- check that the computation is total
        if (close)
@@ -176,7 +188,7 @@ generalizeX contextRange range close (rho0,eff0,bodycore0)
 
        -- solve implicit constraints
        seff0 <- subst eff0
-       free0 <- freeInGamma
+       free0 <- tvsUnion keep <$> freeInGamma
        let free1 = tvsUnion free0 (fuv seff0)
 
        iccore <- tryResolveImplicitConstraints close free1

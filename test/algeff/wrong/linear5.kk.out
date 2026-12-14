@@ -1,0 +1,4 @@
+test/algeff/wrong/linear5@kk(14,12): type error: operation get needs to be linear but its clause has the effect $e, which may yield
+ context: get()
+ term : get()
+ hint : a clause of a linear handler can only use linear effects

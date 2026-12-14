@@ -1,6 +1,4 @@
-test/algeff/wrong/linear2@kk(19, 3): type error: handler for state needs to be linear but uses a non-linear effect: amb
- context: handle(action)
- fun get() { s }
- fun put(t) { if flip() then s := t; () }
- term : handle
- hint : ensure only linear effects are used in a handler
+test/algeff/wrong/linear2@kk(21, 9): type error: operation put needs to be linear but its clause uses the non-linear effect amb
+ context: put(t)
+ term : put(t)
+ hint : a clause of a linear handler can only use linear effects

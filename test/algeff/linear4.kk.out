@@ -1,0 +1,9 @@
+[31,32]
+ 
+algeff/linear4/all-results: forall<a> (action : () -> amb a) -> list<a>
+algeff/linear4/counter: forall<a,e> (action : () -> <tick|e> a) -> e a
+algeff/linear4/flip: () -> amb bool
+algeff/linear4/get: () -> lin int
+algeff/linear4/main: () -> console ()
+algeff/linear4/tick: () -> tick int
+algeff/linear4/with-lin: forall<a,e> (action : () -> <lin,tick|e> a) -> <tick|e> a
