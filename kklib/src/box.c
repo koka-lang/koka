@@ -36,7 +36,7 @@ intptr_t kk_intptr_unbox(kk_box_t v, kk_borrow_t borrow, kk_context_t* ctx) {
     return (intptr_t)i;
   }
   else {
-    kk_assert_internal((kk_box_is_ptr(v) && kk_block_tag(kk_ptr_unbox(v,ctx)) == KK_TAG_INTPTR) || kk_box_is_any(v));
+    kk_assert_internal((kk_box_is_ptr(v) && kk_block_tag(kk_ptr_unbox(v,ctx)) == KK_TAG_INTPTR) || kk_box_is_any(v,ctx));
     boxed_intptr_t bi = kk_block_assert(boxed_intptr_t, kk_ptr_unbox(v,ctx), KK_TAG_INTPTR);
     intptr_t i = bi->value;
     if (kk_is_owned(borrow)) { kk_block_drop(&bi->_block, ctx); }
@@ -68,7 +68,7 @@ int64_t kk_int64_unbox(kk_box_t v, kk_borrow_t borrow, kk_context_t* ctx) {
     return (int64_t)i;
   }
   else {
-    kk_assert_internal((kk_box_is_ptr(v) && kk_block_tag(kk_ptr_unbox(v,ctx)) == KK_TAG_INT64) || kk_box_is_any(v));
+    kk_assert_internal((kk_box_is_ptr(v) && kk_block_tag(kk_ptr_unbox(v,ctx)) == KK_TAG_INT64) || kk_box_is_any(v,ctx));
     boxed_int64_t bi = kk_block_assert(boxed_int64_t, kk_ptr_unbox(v,ctx), KK_TAG_INT64);
     int64_t i = bi->value;
     if (kk_is_owned(borrow)) { kk_block_drop(&bi->_block, ctx); }
@@ -98,11 +98,11 @@ typedef struct kk_boxed_int32_s {
 int32_t kk_int32_unbox(kk_box_t v, kk_borrow_t borrow, kk_context_t* ctx) {
   if kk_likely(kk_box_is_value(v)) {
     kk_intf_t i = kk_intf_unbox(v);
-    kk_assert_internal((i >= INT32_MIN && i <= INT32_MAX) || kk_box_is_any(v));
+    kk_assert_internal((i >= INT32_MIN && i <= INT32_MAX) || kk_box_is_any(v,ctx));
     return (int32_t)i;
   }
   else {
-    kk_assert_internal((kk_box_is_ptr(v) && kk_block_tag(kk_ptr_unbox(v,ctx)) == KK_TAG_INT32) || kk_box_is_any(v));
+    kk_assert_internal((kk_box_is_ptr(v) && kk_block_tag(kk_ptr_unbox(v,ctx)) == KK_TAG_INT32) || kk_box_is_any(v,ctx));
     boxed_int32_t bi = kk_block_assert(boxed_int32_t, kk_ptr_unbox(v,ctx), KK_TAG_INT32);
     int32_t i = bi->value;
     if (kk_is_owned(borrow)) { kk_block_drop(&bi->_block, ctx); }
@@ -131,11 +131,11 @@ typedef struct kk_boxed_int16_s {
 int16_t kk_int16_unbox(kk_box_t v, kk_borrow_t borrow, kk_context_t* ctx) {
   if kk_likely(kk_box_is_value(v)) {
     kk_intf_t i = kk_intf_unbox(v);
-    kk_assert_internal((i >= int16_MIN && i <= int16_MAX) || kk_box_is_any(v));
+    kk_assert_internal((i >= int16_MIN && i <= int16_MAX) || kk_box_is_any(v,ctx));
     return (int16_t)i;
   }
   else {
-    kk_assert_internal((kk_box_is_ptr(v) && kk_block_tag(kk_ptr_unbox(v,ctx)) == KK_TAG_INT16) || kk_box_is_any(v));
+    kk_assert_internal((kk_box_is_ptr(v) && kk_block_tag(kk_ptr_unbox(v,ctx)) == KK_TAG_INT16) || kk_box_is_any(v,ctx));
     boxed_int16_t bi = kk_block_assert(boxed_int16_t, kk_ptr_unbox(v,ctx), KK_TAG_INT16);
     int16_t i = bi->value;
     if (kk_is_owned(borrow)) { kk_block_drop(&bi->_block, ctx); }

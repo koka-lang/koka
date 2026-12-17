@@ -415,7 +415,7 @@ static void kk_promise_set( kk_promise_t pr, kk_box_t r, kk_context_t* ctx ) {
 static bool kk_promise_available( kk_promise_t pr, kk_context_t* ctx ) {
   promise_t* p = (promise_t*)kk_cptr_raw_unbox(pr);
   pthread_mutex_lock(&p->lock);
-  bool available = !kk_box_is_any(p->result);
+  bool available = !kk_box_is_any(p->result,ctx);
   pthread_mutex_unlock(&p->lock);
   kk_box_drop(pr,ctx);
   return available;
@@ -425,7 +425,7 @@ static bool kk_promise_available( kk_promise_t pr, kk_context_t* ctx ) {
 kk_box_t kk_promise_get( kk_promise_t pr, kk_context_t* ctx ) {  
   promise_t* p = (promise_t*)kk_cptr_raw_unbox_borrowed(pr,ctx);
   pthread_mutex_lock(&p->lock);
-  while (kk_box_is_any(p->result)) {
+  while (kk_box_is_any(p->result,ctx)) {
     // if part of a task group, run other tasks while waiting
     if (ctx->task_group != NULL) {
       pthread_mutex_unlock(&p->lock);
@@ -444,7 +444,7 @@ kk_box_t kk_promise_get( kk_promise_t pr, kk_context_t* ctx ) {
       }
       else {        
         pthread_mutex_lock(&p->lock);
-        if (kk_box_is_any(p->result)) {
+        if (kk_box_is_any(p->result,ctx)) {
           pthread_cond_wait( &p->available, &p->lock);
         }
         /*
@@ -457,7 +457,7 @@ kk_box_t kk_promise_get( kk_promise_t pr, kk_context_t* ctx ) {
           tm.tv_sec += 1;
         }
         pthread_mutex_lock(&p->lock);
-        if (kk_box_is_any(p->result)) {
+        if (kk_box_is_any(p->result,ctx)) {
           if (pthread_cond_timedwait( &p->available, &p->lock, &tm) == ETIMEDOUT) {
             pthread_mutex_lock(&p->lock); 
           }
@@ -563,7 +563,7 @@ kk_box_t kk_lvar_get( kk_lvar_t lvar, kk_box_t bot, kk_function_t is_gte, kk_con
       }
       else {
         pthread_mutex_lock(&lv->lock);
-        if (kk_box_is_any(lv->result)) {
+        if (kk_box_is_any(lv->result,ctx)) {
           pthread_cond_wait( &lv->available, &lv->lock);
         }
         /*
@@ -576,7 +576,7 @@ kk_box_t kk_lvar_get( kk_lvar_t lvar, kk_box_t bot, kk_function_t is_gte, kk_con
           tm.tv_sec += 1;
         }
         pthread_mutex_lock(&lv->lock);
-        if (kk_box_is_any(lv->result)) {
+        if (kk_box_is_any(lv->result,ctx)) {
           if (pthread_cond_timedwait( &lv->available, &lv->lock, &tm) == ETIMEDOUT) {
             pthread_mutex_lock(&lv->lock); 
           }
