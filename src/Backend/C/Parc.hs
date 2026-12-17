@@ -367,20 +367,19 @@ specializeDrop shapes dups v    -- dups are descendents of v
 
             noSpecialize y   = do xDrop <- genDrop y
                                   return $ xShared ++ [xDrop]
-        if isValue && all (\child -> S.member child dups) (S.toList (childrenOf shapes v))
-            -- Try to optimize a dropped value type where all fields are dup'd and where
-            -- the fields are not boxed in a special way (all BoxIdentity).
-            -- this optimization is important for TRMC for the `ctail` value type.
-          then -- trace ("drop spec value: " ++ show v ++ ", children: " ++ show (mchildrenOf v) ++ ", dups: " ++ show (dups) ++ ", tp: " ++ show tp) $
-               do mftps <- getFieldTypes tp (conNameOf shapes v)
+        let isMatched = case M.lookup v shapes of   -- matched against a constructor: its children are all its fields (possibly none)
+                          Just (ShapeInfo (Just _) (Just _) _) -> True
+                          _                                    -> False
+        if isValue && isMatched
+            -- A value type has no memory of its own: dropping it drops its fields,
+            -- and a matched value names every field as a child.
+            -- So its drop is the drop of its children, where each dup'd child cancels against its own drop,
+            -- which saves a dup per used field and the out-of-line drop of the value.
+            -- This is important for TRMC for the `ctail` value type, and for value types returned from functions.
+          then do mftps <- getFieldTypes tp (conNameOf shapes v)
                   case mftps of
-                    Nothing   -> noSpecialize v
-                    Just ftps -> do bforms <- mapM getBoxForm ftps
-                                    if (all isBoxIdentityOrUnknown bforms)
-                                      then -- trace ("** all box identity: " ++ showTName (v) ++ ": " ++ show (bforms,map pretty ftps)) $
-                                           return []
-                                      else -- trace ("** no identity: " ++ showTName (v) ++ ": " ++ show (bforms,map pretty ftps)) $
-                                           noSpecialize v
+                    Nothing -> noSpecialize v
+                    Just _  -> return xUnique
 
           {- else if isBoxType tp
             -- elide drop/dups on boxed types whose elements are not heap allocated
