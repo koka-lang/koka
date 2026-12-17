@@ -328,13 +328,16 @@ replaceCall name expr0 sort bools args mybeTypeArgs
       specName <- uniqueName "spec"
       let specType  = typeOf specBody0
           specTName = TName specName specType
-          specBody  = case specBody0 of
+          specBody1 = case specBody0 of
                         Lam args eff (Let specArgs body)
                           -> -- uniquefyExpr $
-                             Lam args eff $
-                               (Let specArgs $
-                                specInnerCalls (TName name (typeOf expr)) specTName bools speccedParams body)
+                             let (closedArgs, boundArgs) = partitionClosedLambdas specArgs
+                             in Lam args eff $
+                                  (Let boundArgs $
+                                   closedArgs |~> specInnerCalls (TName name (typeOf expr)) specTName bools speccedParams body)
                         _ -> failure "Specialize.replaceCall: Unexpected output from specialize pass"
+      -- each substituted lambda is a copy, so its binders must be made unique again
+      specBody <- uniquefyExprU specBody1
 
       -- simplify so the new specialized arguments are potentially inlined unlocking potential further specialization
       sspecBody <- uniqueSimplify defaultEnv False False 1 10 specBody
@@ -350,6 +353,24 @@ replaceCall name expr0 sort bools args mybeTypeArgs
                        comment (unlines [show param <> " = " <> show arg | (param,arg) <- zip speccedParams speccedArgs])
 
       return $ Let [DefRec [specDef]] (App (Var (defTName specDef) InfoNone) newArgs)
+
+-- A specialized argument that is a lambda without free variables is substituted into the body instead of bound.
+-- Bound to a local value it stays a closure that is called indirectly at each use;
+-- substituted, it reduces at each call, and a call that passes it on can specialize on it in turn.
+-- Copies cost no allocation, as a closed lambda is static.
+-- The substitution happens after `specInnerCalls`, which recognises the recursive calls by the parameter name.
+partitionClosedLambdas :: [DefGroup] -> ([(TName,Expr)], [DefGroup])
+partitionClosedLambdas dgs
+  = foldr part ([],[]) dgs
+  where
+    part (DefNonRec def) (closed, bound)  | isClosedLambda (defExpr def)
+      = ((defTName def, defExpr def) : closed, bound)
+    part dg (closed, bound)
+      = (closed, dg : bound)
+    isClosedLambda expr
+      = case expr of
+          Lam{} -> tnamesIsEmpty (freeLocals expr)
+          _     -> False
 
 fnTypeParams :: Expr -> [TypeVar]
 fnTypeParams (TypeLam typeParams _) = typeParams
