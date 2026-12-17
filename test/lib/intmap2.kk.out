@@ -1,0 +1,8 @@
+build: ok
+member: ok
+union: ok
+intersection: ok
+difference: ok
+subset: ok
+remove: ok
+map: ok
