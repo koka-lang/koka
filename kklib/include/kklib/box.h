@@ -109,8 +109,8 @@ static inline bool kk_box_is_non_null_ptr(kk_box_t v) {
   return (kk_box_is_ptr(v));  //  && kk_ptr_unbox(v) != NULL
 }
 
-static inline bool kk_box_is_any(kk_box_t b) {
-  return (kk_box_is_ptr(b) && kk_block_has_tag(kk_ptr_unbox(b,kk_get_context()), KK_TAG_BOX_ANY));
+static inline bool kk_box_is_any(kk_box_t b, kk_context_t* ctx) {
+  return (kk_box_is_ptr(b) && kk_block_has_tag(kk_ptr_unbox(b,ctx), KK_TAG_BOX_ANY));
 }
 
 static inline kk_box_t kk_box_from_potential_null_ptr(kk_block_t* p, kk_context_t* ctx) {
@@ -127,7 +127,7 @@ static inline kk_block_t* kk_box_to_potential_null_ptr(kk_box_t b, kk_context_t*
   Box pointers and kk_intf_t
 ----------------------------------------------------------------*/
 static inline kk_ptr_t kk_ptr_unbox(kk_box_t v, kk_context_t* ctx) {
-  kk_assert_internal(kk_box_is_ptr(v) || kk_box_is_any(v));
+  kk_assert_internal(kk_box_is_ptr(v) || kk_box_is_any(v,ctx));
   kk_assert_internal(v.box != 0); // no NULL pointers allowed
   return kk_box_to_ptr(v, ctx);
 }
@@ -139,7 +139,7 @@ static inline kk_box_t kk_ptr_box(const kk_block_t* p, kk_context_t* ctx) {
 }
 
 static inline kk_intf_t kk_intf_unbox(kk_box_t v) {
-  kk_assert_internal(kk_box_is_value(v) || kk_box_is_any(v));
+  kk_assert_internal(kk_box_is_value(v) || kk_box_is_any(v,kk_get_context()));
   return kk_box_to_value(v, 0);
 }
 
@@ -149,7 +149,7 @@ static inline kk_box_t kk_intf_box(kk_intf_t i) {
 
 
 static inline kk_uintf_t kk_uintf_unbox(kk_box_t b) {
-  kk_assert_internal(kk_box_is_value(b) || kk_box_is_any(b));
+  kk_assert_internal(kk_box_is_value(b) || kk_box_is_any(b,kk_get_context()));
   kk_intf_t i = kk_intf_unbox(b);
   return (kk_uintf_t)kk_shrf(kk_shlf(i, KK_TAG_BITS), KK_TAG_BITS);
 }
@@ -203,7 +203,7 @@ kk_decl_export kk_box_t kk_int64_box(int64_t i, kk_context_t* ctx);
 static inline int64_t kk_int64_unbox(kk_box_t v, kk_borrow_t borrow, kk_context_t* ctx) {
   kk_unused(ctx); kk_unused(borrow);
   kk_intf_t i = kk_intf_unbox(v, ctx);
-  kk_assert_internal((i >= INT64_MIN && i <= INT64_MAX) || kk_box_is_any(v));
+  kk_assert_internal((i >= INT64_MIN && i <= INT64_MAX) || kk_box_is_any(v,ctx));
   return (int64_t)i;
 }
 static inline kk_box_t kk_int64_box(int64_t i, kk_context_t* ctx) {
@@ -219,7 +219,7 @@ kk_decl_export kk_box_t kk_int32_box(int32_t i, kk_context_t* ctx);
 static inline int32_t kk_int32_unbox(kk_box_t v, kk_borrow_t borrow, kk_context_t* ctx) {
   kk_unused(ctx); kk_unused(borrow);
   kk_intf_t i = kk_intf_unbox(v);
-  kk_assert_internal((i >= INT32_MIN && i <= INT32_MAX) || kk_box_is_any(v));
+  kk_assert_internal((i >= INT32_MIN && i <= INT32_MAX) || kk_box_is_any(v,ctx));
   return (int32_t)(i);
 }
 
@@ -236,7 +236,7 @@ kk_decl_export kk_box_t kk_int16_box(int16_t i, kk_context_t* ctx);
 static inline int16_t kk_int16_unbox(kk_box_t v, kk_borrow_t borrow, kk_context_t* ctx) {
   kk_unused(ctx); kk_unused(borrow);
   kk_intf_t i = kk_intf_unbox(v);
-  kk_assert_internal((i >= INT16_MIN && i <= INT16_MAX) || kk_box_is_any(v));
+  kk_assert_internal((i >= INT16_MIN && i <= INT16_MAX) || kk_box_is_any(v,ctx));
   return (int16_t)(i);
 }
 static inline kk_box_t kk_int16_box(int16_t i, kk_context_t* ctx) {
@@ -248,7 +248,7 @@ static inline kk_box_t kk_int16_box(int16_t i, kk_context_t* ctx) {
 static inline int8_t kk_int8_unbox(kk_box_t v, kk_borrow_t borrow, kk_context_t* ctx) {
   kk_unused(ctx); kk_unused(borrow);
   kk_intf_t i = kk_intf_unbox(v);
-  kk_assert_internal((i >= INT8_MIN && i <= INT8_MAX) || kk_box_is_any(v));
+  kk_assert_internal((i >= INT8_MIN && i <= INT8_MAX) || kk_box_is_any(v,ctx));
   return (int8_t)(i);
 }
 static inline kk_box_t kk_int8_box(int8_t i, kk_context_t* ctx) {
@@ -259,7 +259,7 @@ static inline kk_box_t kk_int8_box(int8_t i, kk_context_t* ctx) {
 static inline uint8_t kk_uint8_unbox(kk_box_t v, kk_context_t* ctx) {
   kk_unused(ctx);
   kk_intf_t i = kk_intf_unbox(v);
-  kk_assert_internal((i >= 0 && i <= UINT8_MAX) || kk_box_is_any(v));
+  kk_assert_internal((i >= 0 && i <= UINT8_MAX) || kk_box_is_any(v,ctx));
   return (uint8_t)(i);
 }
 static inline kk_box_t kk_uint8_box(uint8_t i, kk_context_t* ctx) {
@@ -377,7 +377,7 @@ kk_decl_export void kk_valuetype_unbox_from_any(kk_box_t* p, size_t size, kk_box
 
 #define kk_valuetype_unbox(tp,x,box,borrow,ctx) \
   do { \
-    if kk_unlikely(kk_box_is_any(box)) { \
+    if kk_unlikely(kk_box_is_any(box,ctx)) { \
       kk_valuetype_unbox_from_any((kk_box_t*)&x, sizeof(tp), box, borrow, ctx); \
     } \
     else { \

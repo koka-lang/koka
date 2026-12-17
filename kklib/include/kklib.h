@@ -9,7 +9,7 @@
   found in the LICENSE file at the root of this distribution.
 ---------------------------------------------------------------------------*/
 
-#define KKLIB_BUILD          202    // modify on changes to trigger recompilation..
+#define KKLIB_BUILD          203    // modify on changes to trigger recompilation..
 // #define KK_DEBUG_FULL       1    // set to enable full internal debug checks
 
 // Includes
@@ -190,9 +190,10 @@ typedef struct kk_datatype_s {
 typedef kk_datatype_t kk_datatype_ptr_t;
 
 // boxed forward declarations
+struct kk_context_s;
 static inline kk_intf_t kk_intf_unbox(kk_box_t b);
 static inline kk_box_t  kk_intf_box(kk_intf_t i);
-static inline bool      kk_box_is_any(kk_box_t b);
+static inline bool      kk_box_is_any(kk_box_t b, struct kk_context_s* ctx);
 
 /*--------------------------------------------------------------------------------------
   Blocks
@@ -1374,7 +1375,7 @@ static inline kk_decl_const kk_box_t kk_unit_box(kk_unit_t u) {
 
 static inline kk_decl_const kk_unit_t kk_unit_unbox(kk_box_t u) {
   kk_unused_internal(u);
-  kk_assert_internal(kk_intf_unbox(u) == (kk_intf_t)kk_Unit || kk_box_is_any(u));
+  kk_assert_internal(kk_intf_unbox(u) == (kk_intf_t)kk_Unit || kk_box_is_any(u,kk_get_context()));
   return kk_Unit; // (kk_unit_t)kk_enum_unbox(u);
 }
 
