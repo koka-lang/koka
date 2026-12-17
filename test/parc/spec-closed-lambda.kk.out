@@ -1,0 +1,324 @@
+module parc/spec-closed-lambda
+import std/core/types = std/core/types pub = "";
+import std/core/hnd = std/core/hnd pub = "";
+import std/core/exn = std/core/exn pub = "";
+import std/core/bool = std/core/bool pub = "";
+import std/core/order = std/core/order pub = "";
+import std/core/char = std/core/char pub = "";
+import std/core/int = std/core/int pub = "";
+import std/core/vector = std/core/vector pub = "";
+import std/core/bytes = std/core/bytes pub = "";
+import std/core/bslice = std/core/bslice pub = "";
+import std/core/string = std/core/string pub = "";
+import std/core/sslice = std/core/sslice pub = "";
+import std/core/list = std/core/list pub = "";
+import std/core/maybe = std/core/maybe pub = "";
+import std/core/maybe2 = std/core/maybe2 pub = "";
+import std/core/either = std/core/either pub = "";
+import std/core/result = std/core/result pub = "";
+import std/core/tuple = std/core/tuple pub = "";
+import std/core/lazy = std/core/lazy pub = "";
+import std/core/show = std/core/show pub = "";
+import std/core/debug = std/core/debug pub = "";
+import std/core/delayed = std/core/delayed pub = "";
+import std/core/console = std/core/console pub = "";
+import std/core = std/core = "";
+// The comparison of a pair is a closed lambda built from the element comparisons@
+// Specialization substitutes it into `count-between` instead of binding it,
+// so both calls compare the pair fields directly, without a closure@
+fun @unroll-xxx : forall<a> (xs : list<a>, lo : a, hi : a, ?cmp : (a, a) -> order) -> int
+ = fn(xs: list<0>, lo: 372, hi: 372, @implicit/cmp: (372, 372) -> order){
+ match (xs) {
+ (std/core/types/Cons((x: 372), (xx: list<0>)) : list<a> )
+ -> val _ : ()
+ = (match ((std/core/types/@is-unique(xs))) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/Unit;
+ std/core/types/@free(xs);
+ _
+ -> val _ : ()
+ = val _ : a
+ = std/core/types/@dup(x);
+ val _ : list<a>
+ = std/core/types/@dup(xx);
+ std/core/types/Unit;
+ val _ : ()
+ = std/core/types/@dec-ref(xs);
+ std/core/types/Unit;
+ });
+ val x@xxx : int
+ = val @match-x31 : bool
+ = std/core/order/(!=)((std/core/types/@dup(?cmp)((std/core/types/@dup(lo)), (std/core/types/@dup(x)))), std/core/types/Gt);
+ (match (@match-x31) {
+ (std/core/types/True() : bool )
+ -> val @match-x32 : bool
+ = std/core/order/(!=)((std/core/types/@dup(?cmp)(x, (std/core/types/@dup(hi)))), std/core/types/Gt);
+ (match (@match-x32) {
+ (std/core/types/True() : bool )
+ -> 1;
+ (@skip std/core/types/False() : bool )
+ -> 0;
+ });
+ _
+ -> val _ : ()
+ = std/core/types/@drop(x);
+ 0;
+ });
+ val y@xxx : int
+ = parc/spec-closed-lambda/@unroll-xxx(xx, lo, hi, ?cmp);
+ std/core/int/int-add(x@xxx, y@xxx);
+ (@skip std/core/types/Nil() : (list<a>) )
+ -> val _ : ()
+ = std/core/types/@drop(lo);
+ val _ : ()
+ = std/core/types/@drop(hi);
+ val _ : ()
+ = std/core/types/@drop(?cmp);
+ 0;
+ };
+ };
+// unrolling of singleton matches of parc/spec-closed-lambda/@unroll-xxx
+pub fun count-between : forall<a> (xs : list<a>, lo : a, hi : a, ?cmp : (a, a) -> order) -> int
+ = fn(xs: list<0>, lo: 372, hi: 372, @implicit/cmp: (372, 372) -> order){
+ match (xs) {
+ (std/core/types/Nil() : (list<a>) )
+ -> val _ : ()
+ = std/core/types/@drop(lo);
+ val _ : ()
+ = std/core/types/@drop(hi);
+ val _ : ()
+ = std/core/types/@drop(?cmp);
+ 0;
+ _
+ -> parc/spec-closed-lambda/@unroll-xxx(xs, lo, hi, ?cmp);
+ };
+ };
+// lifted local: pairs-between, @spec-x10132
+// specialized: parc/spec-closed-lambda/@unroll-xxx, on parameters @implicit/@uniq-cmp@xxx, using:
+// @implicit/@uniq-cmp@xxx = fn(@arg-x1: (int, int), @arg-x2: (int, int)){
+// match (@arg-x1) {
+// ((@skip std/core/types/Tuple2((x1: int) : int, (y1: int) : int) : (int, int) ) as @pat@xxx: (int, int))
+// -> (match (@arg-x2) {
+// ((@skip std/core/types/Tuple2((x2: int) : int, (y2: int) : int) : (int, int) ) as @pat@xxx: (int, int))
+// -> (match ((std/core/int/(==)(x1, x2))) {
+// ((std/core/types/True() : bool ) as @pat@xxx: bool)
+// -> (match ((std/core/int/(==)(y1, y2))) {
+// ((std/core/types/True() : bool ) as @pat@xxx: bool)
+// -> std/core/types/Eq;
+// ((@skip std/core/types/False() : bool ) as @pat@xxx: bool)
+// -> (match ((std/core/int/(>)(y1, y2))) {
+// ((std/core/types/True() : bool ) as @pat@xxx: bool)
+// -> std/core/types/Gt;
+// ((@skip std/core/types/False() : bool ) as @pat@xxx: bool)
+// -> std/core/types/Lt;
+// });
+// });
+// ((@skip std/core/types/False() : bool ) as @pat@xxx: bool)
+// -> (match ((std/core/int/(>)(x1, x2))) {
+// ((std/core/types/True() : bool ) as @pat@xxx: bool)
+// -> std/core/types/Gt;
+// ((@skip std/core/types/False() : bool ) as @pat@xxx: bool)
+// -> std/core/types/Lt;
+// });
+// });
+// });
+// };
+// }
+fun @lift-xxx : (@uniq-uniq-xs@xxx : list<(int, int)>, @uniq-uniq-lo@xxx : (int, int), @uniq-uniq-hi@xxx : (int, int)) -> int
+ = fn(@uniq-uniq-xs@xxx: list<(int, int)>, @uniq-uniq-lo@xxx: (int, int), @uniq-uniq-hi@xxx: (int, int)){
+ match (@uniq-uniq-xs@xxx) {
+ (std/core/types/Cons(((@skip std/core/types/@Box((@uniq-uniq-x@xxx: (int, int))) : @box ) as @box-xxx: @box), (@uniq-uniq-xx@xxx: list<(int, int)>)) : list<(int, int)> )
+ -> val _ : ()
+ = (match ((std/core/types/@is-unique(@uniq-uniq-xs@xxx))) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = val _ : (int, int)
+ = std/core/types/@dup(@uniq-uniq-x@xxx);
+ val _ : ()
+ = std/core/types/@drop(@box-xxx);
+ std/core/types/Unit;
+ std/core/types/@free(@uniq-uniq-xs@xxx);
+ _
+ -> val _ : ()
+ = val _ : (int, int)
+ = std/core/types/@dup(@uniq-uniq-x@xxx);
+ val _ : list<(int, int)>
+ = std/core/types/@dup(@uniq-uniq-xx@xxx);
+ std/core/types/Unit;
+ val _ : ()
+ = std/core/types/@dec-ref(@uniq-uniq-xs@xxx);
+ std/core/types/Unit;
+ });
+ val @uniq-uniq-x@xxx : int
+ = val @match-x17 : bool
+ = std/core/order/(!=)((match (@uniq-uniq-lo@xxx) {
+ (@skip std/core/types/Tuple2(((@skip std/core/types/@Box((@uniq-x1@10142: int)) : @box ) as @box-xxx: @box), ((@skip std/core/types/@Box((@uniq-y1@10143: int)) : @box ) as @box-xxx: @box)) : (int, int) )
+ -> val _ : int
+ = std/core/types/@dup(@uniq-x1@10142);
+ val _ : int
+ = std/core/types/@dup(@uniq-y1@10143);
+ (match (@uniq-uniq-x@xxx) {
+ (@skip std/core/types/Tuple2(((@skip std/core/types/@Box((@uniq-x2@10145: int)) : @box ) as @box-xxx: @box), ((@skip std/core/types/@Box((@uniq-y2@10146: int)) : @box ) as @box-xxx: @box)) : (int, int) )
+ -> val _ : int
+ = std/core/types/@dup(@uniq-x2@10145);
+ val _ : int
+ = std/core/types/@dup(@uniq-y2@10146);
+ val @match-x25 : bool
+ = std/core/int/(==)(@uniq-x1@10142, @uniq-x2@10145);
+ (match (@match-x25) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-x2@10145);
+ val _ : ()
+ = std/core/types/@drop(@uniq-x1@10142);
+ val @match-x28 : bool
+ = std/core/int/(==)(@uniq-y1@10143, @uniq-y2@10146);
+ (match (@match-x28) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-y2@10146);
+ val _ : ()
+ = std/core/types/@drop(@uniq-y1@10143);
+ std/core/types/Eq;
+ (@skip std/core/types/False() : bool )
+ -> val @match-x29 : bool
+ = val @brw-x30 : bool
+ = std/core/int/(>)(@uniq-y1@10143, @uniq-y2@10146);
+ val _ : ()
+ = std/core/types/@drop(@uniq-y1@10143);
+ val _ : ()
+ = std/core/types/@drop(@uniq-y2@10146);
+ @brw-x30;
+ (match (@match-x29) {
+ (std/core/types/True() : bool )
+ -> std/core/types/Gt;
+ (@skip std/core/types/False() : bool )
+ -> std/core/types/Lt;
+ });
+ });
+ (@skip std/core/types/False() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-y2@10146);
+ val _ : ()
+ = std/core/types/@drop(@uniq-y1@10143);
+ val @match-x26 : bool
+ = val @brw-x27 : bool
+ = std/core/int/(>)(@uniq-x1@10142, @uniq-x2@10145);
+ val _ : ()
+ = std/core/types/@drop(@uniq-x1@10142);
+ val _ : ()
+ = std/core/types/@drop(@uniq-x2@10145);
+ @brw-x27;
+ (match (@match-x26) {
+ (std/core/types/True() : bool )
+ -> std/core/types/Gt;
+ (@skip std/core/types/False() : bool )
+ -> std/core/types/Lt;
+ });
+ });
+ });
+ }), std/core/types/Gt);
+ (match (@match-x17) {
+ (std/core/types/True() : bool )
+ -> val @match-x18 : bool
+ = std/core/order/(!=)((match (@uniq-uniq-x@xxx) {
+ (@skip std/core/types/Tuple2(((@skip std/core/types/@Box((@uniq-x1@10159: int)) : @box ) as @box-xxx: @box), ((@skip std/core/types/@Box((@uniq-y1@10160: int)) : @box ) as @box-xxx: @box)) : (int, int) )
+ -> val _ : int
+ = std/core/types/@dup(@uniq-x1@10159);
+ val _ : int
+ = std/core/types/@dup(@uniq-y1@10160);
+ val _ : ()
+ = std/core/types/@drop(@uniq-uniq-x@xxx);
+ (match (@uniq-uniq-hi@xxx) {
+ (@skip std/core/types/Tuple2(((@skip std/core/types/@Box((@uniq-x2@10162: int)) : @box ) as @box-xxx: @box), ((@skip std/core/types/@Box((@uniq-y2@10163: int)) : @box ) as @box-xxx: @box)) : (int, int) )
+ -> val _ : int
+ = std/core/types/@dup(@uniq-x2@10162);
+ val _ : int
+ = std/core/types/@dup(@uniq-y2@10163);
+ val @match-x19 : bool
+ = std/core/int/(==)(@uniq-x1@10159, @uniq-x2@10162);
+ (match (@match-x19) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-x2@10162);
+ val _ : ()
+ = std/core/types/@drop(@uniq-x1@10159);
+ val @match-x22 : bool
+ = std/core/int/(==)(@uniq-y1@10160, @uniq-y2@10163);
+ (match (@match-x22) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-y2@10163);
+ val _ : ()
+ = std/core/types/@drop(@uniq-y1@10160);
+ std/core/types/Eq;
+ (@skip std/core/types/False() : bool )
+ -> val @match-x23 : bool
+ = val @brw-x24 : bool
+ = std/core/int/(>)(@uniq-y1@10160, @uniq-y2@10163);
+ val _ : ()
+ = std/core/types/@drop(@uniq-y1@10160);
+ val _ : ()
+ = std/core/types/@drop(@uniq-y2@10163);
+ @brw-x24;
+ (match (@match-x23) {
+ (std/core/types/True() : bool )
+ -> std/core/types/Gt;
+ (@skip std/core/types/False() : bool )
+ -> std/core/types/Lt;
+ });
+ });
+ (@skip std/core/types/False() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-y2@10163);
+ val _ : ()
+ = std/core/types/@drop(@uniq-y1@10160);
+ val @match-x20 : bool
+ = val @brw-x21 : bool
+ = std/core/int/(>)(@uniq-x1@10159, @uniq-x2@10162);
+ val _ : ()
+ = std/core/types/@drop(@uniq-x1@10159);
+ val _ : ()
+ = std/core/types/@drop(@uniq-x2@10162);
+ @brw-x21;
+ (match (@match-x20) {
+ (std/core/types/True() : bool )
+ -> std/core/types/Gt;
+ (@skip std/core/types/False() : bool )
+ -> std/core/types/Lt;
+ });
+ });
+ });
+ }), std/core/types/Gt);
+ (match (@match-x18) {
+ (std/core/types/True() : bool )
+ -> 1;
+ (@skip std/core/types/False() : bool )
+ -> 0;
+ });
+ _
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-uniq-x@xxx);
+ 0;
+ });
+ val @uniq-uniq-y@xxx : int
+ = parc/spec-closed-lambda/@lift-xxx(@uniq-uniq-xx@xxx, @uniq-uniq-lo@xxx, @uniq-uniq-hi@xxx);
+ std/core/int/int-add(@uniq-uniq-x@xxx, @uniq-uniq-y@xxx);
+ (@skip std/core/types/Nil() : (list<(int, int)>) )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-uniq-lo@xxx);
+ val _ : ()
+ = std/core/types/@drop(@uniq-uniq-hi@xxx);
+ 0;
+ };
+ };
+pub fun pairs-between : (xs : list<(int, int)>) -> int
+ = fn(xs: list<(int, int)>){
+ match (xs) {
+ (std/core/types/Nil() : (list<(int, int)>) )
+ -> 0;
+ _
+ -> parc/spec-closed-lambda/@lift-xxx(xs, (std/core/types/Tuple2((std/core/types/@box(1)), (std/core/types/@box(2)))), (std/core/types/Tuple2((std/core/types/@box(5)), (std/core/types/@box(0)))));
+ };
+ };
