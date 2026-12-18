@@ -1789,7 +1789,8 @@ inferPattern patkind matchType branchRange (PatCon name patterns0 nameRange rang
                       infError nameRange $ ppName penv qname <.> text ": constructors of a lazy type cannot be matched in a nested pattern (but must always be matched as an outermost pattern)"
 
 
-           patterns <- matchPatterns range nameRange conRho conParTps patterns0
+           patternsX <- expandArrayPatterns range nameRange coninfo patterns0
+           patterns <- matchPatterns range nameRange conRho conParTps patternsX
                        {-
                        if (length conParTps < length patterns0)
                         then do typeError range nameRange (text "constructor has too many arguments") (conTp) []
@@ -2238,6 +2239,39 @@ splitNamedArgs nargs
 isNothing Nothing = True
 isNothing _       = False
 
+
+-- | An inline array is one field in the source but its length and slots in the constructor,
+-- so a pattern at its position, or named by it, stands for all of them.
+-- The array can only be matched with `_`: its elements are read with its accessors.
+expandArrayPatterns :: Range -> Range -> ConInfo -> [(Maybe (Name,Range),Pattern Type)] -> Inf [(Maybe (Name,Range),Pattern Type)]
+expandArrayPatterns context nameRange coninfo patterns0
+  | null arrays = return patterns0
+  | otherwise   = do let (fixed,named) = span (isNothing . fst) patterns0
+                     fixed' <- expandFixed 0 (map snd fixed)
+                     named' <- concat <$> mapM expandNamed named
+                     return (map (\pat -> (Nothing,pat)) fixed' ++ named')
+  where
+    arrays = conInfoArrays coninfo
+
+    expandFixed :: Int -> [Pattern Type] -> Inf [Pattern Type]
+    expandFixed _ [] = return []
+    expandFixed i (pat:pats)
+      = case [(name,cap) | (name,lenIdx,cap) <- arrays, lenIdx == i] of
+          ((name,cap):_) -> do wildArray name pat
+                               rest <- expandFixed (i + cap + 1) pats
+                               return (replicate (cap + 1) (PatWild (getRange pat)) ++ rest)
+          [] -> (pat:) <$> expandFixed (i+1) pats
+
+    expandNamed :: (Maybe (Name,Range),Pattern Type) -> Inf [(Maybe (Name,Range),Pattern Type)]
+    expandNamed arg@(Just (name,_),pat)
+      | name `elem` [aname | (aname,_,_) <- arrays] = do wildArray name pat
+                                                         return []
+    expandNamed arg = return [arg]
+
+    wildArray name pat
+      = case pat of
+          PatWild _ -> return ()
+          _ -> infError (getRange pat) (text "the inline array" <+> pretty name <+> text "can only be matched with _ (read its elements with its accessors)")
 
 matchPatterns :: Range -> Range -> Type -> [(Name,Type)] -> [(Maybe (Name,Range),Pattern Type)] -> Inf [Pattern Type]
 matchPatterns context nameRange conTp conParTypes patterns0

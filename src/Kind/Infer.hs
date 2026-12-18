@@ -357,7 +357,8 @@ synAccessors modName info
                     = let r = conInfoRange con
                       in case lookup name (zip (map fst (conInfoParams con)) [0..]) of
                         Just i
-                          -> let patterns = [(Nothing,PatWild r) | _ <- [0..i-1]] ++ [(Nothing,PatVar (ValueBinder fld Nothing (PatWild r) r r))] ++ [(Nothing,PatWild r) | _ <- [i+1..length (conInfoParams con)-1]]
+                          -> let j = conSourceIndex con i
+                                 patterns = [(Nothing,PatWild r) | _ <- [0..j-1]] ++ [(Nothing,PatVar (ValueBinder fld Nothing (PatWild r) r r))] ++ [(Nothing,PatWild r) | _ <- [j+1..conSourceArity con-1]]
                              in [(conInfoVis con,Branch (PatCon (conInfoName con) patterns r r)
                                                         [Guard guardTrue (Var fld False r)])]
                         Nothing -> []
@@ -385,7 +386,7 @@ synTester info con
         caseExpr  = Case (Var arg False rc) [branch1,branch2] (conInfoIsLazy con) rc
         branch1   = Branch (PatCon (conInfoName con) patterns rc rc) [Guard guardTrue (Var nameTrue False rc)]
         branch2   = Branch (PatWild rc) [Guard guardTrue (Var nameFalse False rc)]
-        patterns  = [(Nothing,PatWild rc) | _ <- conInfoParams con]
+        patterns  = [(Nothing,PatWild rc) | _ <- [1..conSourceArity con]]
         doc = "// Automatically generated. Tests for the `" ++ nameLocal (conInfoName con) ++ "` constructor of the `:" ++ nameLocal (dataInfoName info) ++ "` type.\n"
     in [DefNonRec (Def (ValueBinder name () expr rc rc) rc (conInfoVis con) (defFunEx [Borrow] (Fip (AllocAtMost 0))) InlineAlways doc)]
 
@@ -1858,3 +1859,12 @@ makeEffectExtend (label) ext
 makeEffectEmpty
   = TpCon nameEffectEmpty rangeNull
 
+-- | The number of fields of a constructor as written: an inline array is one field, but its length and its slots in the constructor.
+conSourceArity :: ConInfo -> Int
+conSourceArity con
+  = length (conInfoParams con) - sum [cap | (_,_,cap) <- conInfoArrays con]
+
+-- | The position as written of the field at index `i` of the constructor's parameters.
+conSourceIndex :: ConInfo -> Int -> Int
+conSourceIndex con i
+  = i - sum [cap | (_,lenIdx,cap) <- conInfoArrays con, lenIdx < i]

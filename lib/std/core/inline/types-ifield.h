@@ -20,21 +20,31 @@ static inline kk_ssize_t kk_ifield_base(kk_integer_t base) {
   return (kk_ssize_t)kk_smallint_from_integer(base);
 }
 
+// The length as the word of its small `int`: a small int `x` is the word `4x+1`, so words of non-negative small ints compare as their values do.
+static inline kk_intb_t kk_ifield_count_word(kk_box_t* f, kk_ssize_t base) {
+  return f[base].box;
+}
+
 static inline kk_ssize_t kk_ifield_count(kk_box_t* f, kk_ssize_t base) {
   kk_integer_t n;
-  n.ibox = f[base].box;
+  n.ibox = kk_ifield_count_word(f, base);
   return (kk_ssize_t)kk_smallint_from_integer(n);
+}
+
+// The word of the small int one more than the small int of `w`.
+static inline kk_intb_t kk_ifield_word_succ(kk_intb_t w) {
+  return w + kk_shlb(1, KK_TAG_BITS + 1);
 }
 
 static inline void kk_ifield_set_count(kk_box_t* f, kk_ssize_t base, kk_ssize_t n) {
   f[base].box = kk_integer_from_small((kk_intf_t)n).ibox;
 }
 
-// An index `i` with `0 <= i < bound`; anything else is a fatal error, as an index past the length would read a null slot.
-static inline kk_ssize_t kk_ifield_index(kk_integer_t i, kk_ssize_t bound) {
-  if kk_likely(kk_is_smallint(i)) {
-    kk_intf_t j = kk_smallint_from_integer(i);
-    if kk_likely(j >= 0 && j < bound) return (kk_ssize_t)j;
+// An index `i` with `0 <= i < bound`, where `bound` is the word of a non-negative small int; anything else is a fatal error, as an index past the length would read a null slot.
+// One unsigned comparison of the words checks both ends: the word of a negative small int is negative, so as an unsigned word it exceeds every bound.
+static inline kk_ssize_t kk_ifield_index(kk_integer_t i, kk_intb_t bound) {
+  if kk_likely(kk_is_smallint(i) && (kk_uintb_t)i.ibox < (kk_uintb_t)bound) {
+    return (kk_ssize_t)kk_smallint_from_integer(i);
   }
   kk_fatal_error(ERANGE, "inline array index out of range");
   return 0;
@@ -56,13 +66,15 @@ static inline kk_box_t kk_ifield_missing(kk_context_t* ctx) {
 }
 
 static inline kk_integer_t kk_ifield_len(kk_box_t t, kk_integer_t base, kk_context_t* ctx) {
-  return kk_integer_from_small((kk_intf_t)kk_ifield_count(kk_ifield_fields(t, ctx), kk_ifield_base(base)));
+  kk_integer_t n;
+  n.ibox = kk_ifield_count_word(kk_ifield_fields(t, ctx), kk_ifield_base(base));
+  return n;
 }
 
 static inline kk_box_t kk_ifield_at(kk_box_t t, kk_integer_t base, kk_integer_t i, kk_context_t* ctx) {
   kk_box_t* f = kk_ifield_fields(t, ctx);
   kk_ssize_t b = kk_ifield_base(base);
-  kk_ssize_t j = kk_ifield_index(i, kk_ifield_count(f, b));
+  kk_ssize_t j = kk_ifield_index(i, kk_ifield_count_word(f, b));
   return kk_box_dup(f[b + 1 + j], ctx);
 }
 
@@ -70,7 +82,7 @@ static inline kk_box_t kk_ifield_set(kk_box_t t, kk_integer_t base, kk_integer_t
   t = kk_ifield_own(t, ctx);
   kk_box_t* f = kk_ifield_fields(t, ctx);
   kk_ssize_t b = kk_ifield_base(base);
-  kk_ssize_t j = kk_ifield_index(i, kk_ifield_count(f, b));
+  kk_ssize_t j = kk_ifield_index(i, kk_ifield_count_word(f, b));
   kk_box_drop(f[b + 1 + j], ctx);
   f[b + 1 + j] = x;
   return t;
@@ -83,7 +95,7 @@ static inline kk_box_t kk_ifield_insert(kk_box_t t, kk_integer_t base, kk_intege
   kk_ssize_t b = kk_ifield_base(base);
   kk_ssize_t n = kk_ifield_count(f, b);
   if kk_unlikely(n >= kk_ifield_base(cap)) kk_fatal_error(ERANGE, "inline array is full");
-  kk_ssize_t j = kk_ifield_index(i, n + 1);
+  kk_ssize_t j = kk_ifield_index(i, kk_ifield_word_succ(kk_ifield_count_word(f, b)));
   kk_box_t* s = &f[b + 1];
   memmove(&s[j + 1], &s[j], (size_t)(n - j) * sizeof(kk_box_t));
   s[j] = x;
@@ -97,7 +109,7 @@ static inline kk_box_t kk_ifield_remove(kk_box_t t, kk_integer_t base, kk_intege
   kk_box_t* f = kk_ifield_fields(t, ctx);
   kk_ssize_t b = kk_ifield_base(base);
   kk_ssize_t n = kk_ifield_count(f, b);
-  kk_ssize_t j = kk_ifield_index(i, n);
+  kk_ssize_t j = kk_ifield_index(i, kk_ifield_count_word(f, b));
   kk_box_t* s = &f[b + 1];
   kk_box_drop(s[j], ctx);
   memmove(&s[j], &s[j + 1], (size_t)(n - j - 1) * sizeof(kk_box_t));
@@ -112,8 +124,8 @@ static inline kk_box_t kk_ifield_slice(kk_box_t t, kk_integer_t base, kk_integer
   kk_box_t* f = kk_ifield_fields(t, ctx);
   kk_ssize_t b = kk_ifield_base(base);
   kk_ssize_t n = kk_ifield_count(f, b);
-  kk_ssize_t h = kk_ifield_index(hi, n + 1);
-  kk_ssize_t l = kk_ifield_index(lo, h + 1);
+  kk_ssize_t h = kk_ifield_index(hi, kk_ifield_word_succ(kk_ifield_count_word(f, b)));
+  kk_ssize_t l = kk_ifield_index(lo, kk_ifield_word_succ(hi.ibox));
   kk_box_t* s = &f[b + 1];
   for (kk_ssize_t j = 0; j < l; j++) { kk_box_drop(s[j], ctx); }
   for (kk_ssize_t j = h; j < n; j++) { kk_box_drop(s[j], ctx); }
@@ -129,7 +141,7 @@ static inline kk_box_t kk_ifield_clear(kk_box_t t, kk_integer_t base, kk_integer
   if kk_likely(kk_block_is_unique(kk_ptr_unbox(t, ctx))) {
     kk_box_t* f = kk_ifield_fields(t, ctx);
     kk_ssize_t b = kk_ifield_base(base);
-    kk_ssize_t j = kk_ifield_index(i, kk_ifield_count(f, b));
+    kk_ssize_t j = kk_ifield_index(i, kk_ifield_count_word(f, b));
     kk_box_drop(f[b + 1 + j], ctx);
     f[b + 1 + j] = kk_box_null();
   }
