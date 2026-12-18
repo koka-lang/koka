@@ -500,7 +500,7 @@ Of course `(min-int32 + 1) / -1` is again positive (namely `max-int32`).
 See also _Division and modulus for computer scientists, Daan Leijen, 2001_
 [pdf](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/divmodnote-letter.pdf) .
 */
-pub fip fun (/)( x : int32, y : int32 ) : int32
+pub inline fip fun (/)( x : int32, y : int32 ) : int32
   if (y == 0.int32) then return 0.int32
   if (y == -1.int32 && x==min-int32) return x
   val q = unsafe-cdiv(x,y)
@@ -511,7 +511,7 @@ pub fip fun (/)( x : int32, y : int32 ) : int32
 
 
 // Euclidean-0 modulus. See `(/):(x : int32, y : int32) -> int32` division for more information.
-pub fip fun (%)( x : int32, y : int32 ) : int32
+pub inline fip fun (%)( x : int32, y : int32 ) : int32
   if (y == 0.int32) then return x
   if (y == -1.int32 && x==min-int32) return 0.int32
   val r = unsafe-cmod(x,y)
@@ -520,7 +520,7 @@ pub fip fun (%)( x : int32, y : int32 ) : int32
   else (r - y)
 
 
-pub fip fun divmod(x:int32,y:int32) : (int32,int32)
+pub inline fip fun divmod(x:int32,y:int32) : (int32,int32)
   if (y.is-zero) then return (zero,x)
   if (y == -1.int32 && x==min-int32) return (x,0.int32)
   val q = unsafe-cdiv(x,y)

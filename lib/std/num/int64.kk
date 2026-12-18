@@ -517,7 +517,7 @@ Of course `(min-int64 + 1) / -1` is again positive (namely `max-int64`).
 See also _Division and modulus for computer scientists, Daan Leijen, 2001_
 [pdf](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/divmodnote-letter.pdf) .
 */
-pub fip fun (/)( x : int64, y : int64 ) : int64
+pub inline fip fun (/)( x : int64, y : int64 ) : int64
   if y == 0.int64 return 0.int64
   if y == -1.int64 && x==min-int64 return x
   val q = unsafe-cdiv(x,y)
@@ -528,7 +528,7 @@ pub fip fun (/)( x : int64, y : int64 ) : int64
 
 
 // Euclidean-0 modulus. See `(/):(x : int64, y : int64) -> int64` division for more information.
-pub fip fun (%)( x : int64, y : int64 ) : int64
+pub inline fip fun (%)( x : int64, y : int64 ) : int64
   if y == 0.int64 return x
   if y == -1.int64 && x==min-int64 return 0.int64
   val r = unsafe-cmod(x,y)
@@ -536,7 +536,7 @@ pub fip fun (%)( x : int64, y : int64 ) : int64
   elif y > 0.int64 then r + y
   else r - y
 
-pub fip fun divmod( x :int64, y :int64 ) : (int64,int64)
+pub inline fip fun divmod( x :int64, y :int64 ) : (int64,int64)
   if y.is-zero return (zero,x)
   if y == -1.int64 && x==min-int64 return (x,0.int64)
   val q = unsafe-cdiv(x,y)
