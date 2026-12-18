@@ -1,0 +1,18 @@
+1
+Hello
+2
+@@@and good bye!
+ 
+algeff/coroutines/Dead: forall<h,e,a> coro-state<h,e,a>
+algeff/coroutines/New: forall<h,e,a> (action : () -> <st<h>,exn,div,yield<a>|e> a) -> coro-state<h,e,a>
+algeff/coroutines/Running: forall<h,e,a> coro-state<h,e,a>
+algeff/coroutines/Suspended: forall<h,e,a> (rcontext : resume-context<(),<st<h>,exn,div|e>,<st<h>,exn,div,yield<a>|e>,a>) -> coro-state<h,e,a>
+algeff/coroutines/close: forall<e,h,a> (coro : coroutine<h,e,a>) -> <st<h>,exn,div|e> ()
+algeff/coroutines/coroutine: forall<e,h,a> (action : () -> <st<h>,exn,div,yield<a>|e> a) -> (st<h>) coroutine<h,e,a>
+algeff/coroutines/is-dead: forall<a,h,e> (coro-state : coro-state<h,e,a>) -> bool
+algeff/coroutines/is-new: forall<a,h,e> (coro-state : coro-state<h,e,a>) -> bool
+algeff/coroutines/is-running: forall<a,h,e> (coro-state : coro-state<h,e,a>) -> bool
+algeff/coroutines/is-suspended: forall<a,h,e> (coro-state : coro-state<h,e,a>) -> bool
+algeff/coroutines/main: () -> <pure,console> ()
+algeff/coroutines/resume: forall<e,h,a> (coro : coroutine<h,e,a>) -> <st<h>,exn,div|e> a
+algeff/coroutines/yield: forall<a> (yield-val : a) -> (yield<a>) ()
