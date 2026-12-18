@@ -1,0 +1,11 @@
+leaf 3
+empty 5
+one 1
+leaf1 then 7 w5
+one 2
+x-first 4 w9
+two+ 8,9
+True False
+3 2 7
+3 5
+two+ 12 | one 4 | none

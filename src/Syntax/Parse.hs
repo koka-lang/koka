@@ -839,7 +839,7 @@ constructor defvis foralls resTp
 makeUserCon :: Name -> [UserTypeBinder] -> UserType -> [UserTypeBinder] -> [(Visibility,ValueBinder UserType (Maybe UserExpr),Maybe Int)] -> Maybe (Fip,UserExpr) -> Range -> Range -> Visibility -> String -> (UserCon UserType UserType UserKind, [UserDef])
 makeUserCon con foralls resTp exists pars0 mbLazyExpr nameRng rng vis doc
   = (UserCon con exists conParams Nothing mbLazyExpr nameRng rng vis doc arrays
-    , if (any (isJust . binderExpr . snd) pars) then [creator] else []
+    , if (any (isJust . binderExpr . snd) pars || not (null arrays)) then [creator] else []
     )
   where
     (pars,arrays) = expandArrayFields pars0
@@ -850,9 +850,16 @@ makeUserCon con foralls resTp exists pars0 mbLazyExpr nameRng rng vis doc
             def  = Def binder rng vis (defFun []) InlineAlways doc
             binder    = ValueBinder name () body nameRng nameRng
             body      = Ann (Lam lparams (App (Var con False nameRng) arguments rng) True rng) tpFull rng
-            params    = [par{ binderType = (if (isJust (binderExpr par)) then makeOptional (binderType par) else binderType par) }  | (_,par) <- pars]
+            -- the fields of an inline array are not parameters: the array starts empty, with its length and slots given directly,
+            -- so a null slot is never a value of the element type outside its constructor
+            arrayPart i = or [i >= lenIdx && i <= lenIdx + cap | (_,lenIdx,cap) <- arrays]
+            params    = [par{ binderType = (if (isJust (binderExpr par)) then makeOptional (binderType par) else binderType par) }  | (i,(_,par)) <- zip [0..] pars, not (arrayPart i)]
             lparams   = [par{ binderType = Nothing} | par <- params]
-            arguments = [(Nothing,Var (binderName par) False (binderNameRange par)) | par <- params]
+            arguments = [(Nothing, if arrayPart i then (case binderExpr par of
+                                                          Just e  -> e
+                                                          Nothing -> Var (binderName par) False (binderNameRange par))
+                                                  else Var (binderName par) False (binderNameRange par))
+                        | (i,(_,par)) <- zip [0..] pars]
             tpParams  = [(binderName par, binderType par) | par <- params]
             tpFull    = quantify QForall foralls (TpFun tpParams (makeTpTotal nameRng) resTp rng)
             makeOptional tp = TpApp (TpCon nameTpOptional (getRange tp)) [tp] (getRange tp)
@@ -2525,15 +2532,32 @@ maybeTypeAnnot def f
     return def
 
 
+-- | `[p1,...,pn]` matches a list of exactly those elements, and `[p1,...,pn,..]` a list that starts with them.
 listPattern :: LexParser UserPattern
 listPattern
   = do rng1 <- special "[" <?> ""
-       es <- sepEndBy pattern comma
+       (es,open) <- elems
        rng2 <- special "]"
+       let tl = case open of
+                  Just rng -> PatWild rng
+                  Nothing  -> makeNilPat (after rng2)
        if null es
-        then return (makeNilPat (combineRange rng1 rng2))
-        else let pat = (foldr makeConsPat (makeNilPat (after rng2)) (es)) :: UserPattern
+        then return (case open of
+                       Just _  -> tl
+                       Nothing -> makeNilPat (combineRange rng1 rng2))
+        else let pat = (foldr makeConsPat tl es) :: UserPattern
              in return (PatParens pat (combineRange rng1 rng2))
+  where
+    elems = do rng <- specialOp ".."
+               return ([],Just rng)
+            <|>
+            do p <- pattern
+               (do comma
+                   (ps,open) <- elems
+                   return (p:ps,open))
+                <|> return ([p],Nothing)
+            <|>
+            return ([],Nothing)
 
 makeNilPat :: Range -> UserPattern
 makeNilPat rng   = PatCon nameListNil [] rng rng

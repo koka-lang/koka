@@ -280,7 +280,8 @@ synArrayOps info
     -- name, parameters (after the owner), owner borrowed?, result type, primitive call, value on a constructor without the array
     ops :: Type -> [(String,[(Name,Type,ParamInfo)],ParamInfo,Type,(Int,Int) -> Int -> Expr Type,Expr Type)]
     ops elemTp
-      = [("len",    [], Borrow, typeInt, \(base,fld) cap -> prim nameIFieldLen [var this, lit base, lit fld], lit 0)
+      = [("",       [], Borrow, viewTp elemTp, \(base,fld) cap -> prim nameInlineArray [var this, lit base, lit fld], missing)
+        ,("len",    [], Borrow, typeInt, \(base,fld) cap -> prim nameIFieldLen [var this, lit base, lit fld], lit 0)
         ,("at",     [(i,typeInt,Borrow)], Borrow, elemTp, \(base,fld) cap -> prim nameIFieldAt [var this, lit base, lit fld, var i], missing)
         ,("set",    [(i,typeInt,Borrow),(x,elemTp,Own)], Own, dataTp, \(base,fld) cap -> prim nameIFieldSet [var this, lit base, lit fld, var i, var x], missing)
         ,("insert", [(i,typeInt,Borrow),(x,elemTp,Own)], Own, dataTp, \(base,fld) cap -> prim nameIFieldInsert [var this, lit base, lit fld, lit cap, var i, var x], missing)
@@ -290,19 +291,27 @@ synArrayOps info
         ,("clear",  [(i,typeInt,Borrow)], Own, dataTp, \(base,fld) cap -> prim nameIFieldClear [var this, lit base, lit fld, var i], missing)
         ]
     missing = prim nameIFieldMissing []
+    -- the view `t.g` of an inline array `g`, through which `t.g[i]` and `t.g.len` read it
+    viewTp elemTp = typeApp (TCon (TypeCon nameTpInlineArray (kindFun kindStar (kindFun kindStar kindStar)))) [dataTp, elemTp]
 
     synOp :: Name -> [(ConInfo,(Int,Int),Int,Type)] -> (String,[(Name,Type,ParamInfo)],ParamInfo,Type,(Int,Int) -> Int -> Expr Type,Expr Type) -> DefGroup Type
     synOp name layouts (op,params,ownerInfo,resTp,call,onMissing)
-      = let defName  = unqualify $ typeQualifiedNameOf (dataInfoName info) (newName (nameLocal name ++ "-" ++ op))
+      = let defName  = unqualify $ typeQualifiedNameOf (dataInfoName info) (newName (if null op then nameLocal name else nameLocal name ++ "-" ++ op))
             fullTp   = tForall (dataInfoParams info) $ typeFun ([(this,dataTp)] ++ [(n,t) | (n,t,_) <- params]) typeTotal resTp
             binders  = [ValueBinder n Nothing Nothing rng rng | n <- this : [n | (n,_,_) <- params]]
             branches = [Branch (PatCon (conInfoName con) [] rng rng) [Guard guardTrue (call base cap)] | (con,base,cap,_) <- layouts]
             others   = if length layouts < length cons then [Branch (PatWild rng) [Guard guardTrue onMissing]] else []
+            lacking  = [con | con <- cons, conInfoName con `notElem` [conInfoName c | (c,_,_,_) <- layouts]]
             body     = case nubBy (==) [(base,cap) | (_,base,cap,_) <- layouts] of
-                         [(base,cap)] | length layouts == length cons -> call base cap  -- the same layout in every constructor: no match needed
+                         [(base,cap)] | null lacking -> call base cap  -- the same layout in every constructor: no match needed
+                         -- The view needs no match either when every constructor without the array is a block whose scan fields all come before the array's length:
+                         -- the base `-(b+1)` makes the primitives treat a block with at most `b` scan fields as one without the array.
+                         [((b,fld),cap)] | null op && all (\con -> not (null (conInfoParams con)) && conInfoScanCount con <= b) lacking
+                                         -> call (-(b+1),fld) cap
                          _ -> Case (var this) (branches ++ others) False rng
             expr     = Ann (Lam binders body True rng) fullTp rng
-            doc      = "// Automatically generated. The `" ++ op ++ "` operation on the `" ++ nameLocal name ++ "` inline array of the `:" ++ nameLocal (dataInfoName info) ++ "` type.\n"
+            doc      = if null op then "// Automatically generated. The view of the `" ++ nameLocal name ++ "` inline array of the `:" ++ nameLocal (dataInfoName info) ++ "` type.\n"
+                                      else "// Automatically generated. The `" ++ op ++ "` operation on the `" ++ nameLocal name ++ "` inline array of the `:" ++ nameLocal (dataInfoName info) ++ "` type.\n"
         in DefNonRec (Def (ValueBinder defName () expr rng rng) rng (dataInfoVis info)
                           (defFunEx (ownerInfo : [p | (_,_,p) <- params]) noFip) InlineAlways doc)
 

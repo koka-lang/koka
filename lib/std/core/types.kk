@@ -568,7 +568,7 @@ pub inline fip extern cctx/empty() : cctx<a,a>
 // ----------------------------------------------------------------------------
 
 extern import
-  c header-end-file "inline/types-ifield.h"
+  c header-file "inline/types-ifield.h"
 
 // The initial value of an unused slot.
 pub inline extern @ifield-null() : a
@@ -608,3 +608,18 @@ pub inline extern @ifield-slice( t : a, ^base : int, ^fld : int, ^lo : int, ^hi 
 pub inline extern @ifield-clear( t : a, ^base : int, ^fld : int, ^i : int ) : a
   c inline "kk_ifield_clear(#1,#2,#4,kk_context())"
   js inline "(#1)"
+
+// A view of an inline array: the value that has it, and where the array is in it (`base` for C, `fld` for JavaScript).
+// For an inline array `g` of a value `t`, `t.g` is its view, so `t.g[i]` reads an element and `t.g.len` is the length.
+// The view functions are inlined and match the view once, so `t.g[i]` simplifies to a read of the slot of `t`.
+pub value struct inline-array<o,a>( owner : o, base : int, fld : int )
+
+// The element at index `i`; an index out of range is a fatal error.
+pub inline fun inline-array/@index( ^v : inline-array<o,a>, ^i : int ) : a
+  match v
+    InlineArray(owner, base, fld) -> @ifield-at(owner, base, fld, i)
+
+// The number of elements.
+pub inline fun inline-array/len( ^v : inline-array<o,a> ) : int
+  match v
+    InlineArray(owner, base, fld) -> @ifield-len(owner, base, fld)

@@ -9,7 +9,9 @@
 // Inline array fields: a constructor field `g : t[n]` is stored as `n+1` consecutive scan fields of the constructor's block,
 // its length (a small `int`) at scan index `base`, followed by `n` slots.
 // Slots at or past the length hold `kk_box_null()`, which the generic drop, free and copy of a block skip.
-// Only the compiler-generated accessors of an inline array call these, so `base` and `cap` are always valid for the block.
+// Only the compiler-generated accessors of an inline array call these, so `base` and `cap` are always valid for the block,
+// except that the reads take a negative `base`, `-(b+1)`, from the view of an array that some constructors lack:
+// those constructors' blocks have at most `b` scan fields, so the block has the array exactly when `b` is one of its scan indices.
 // The owner `t` is a boxed pointer to the constructor's block; the updates take it owned and update it in place when it is unique.
 
 static inline kk_box_t* kk_ifield_fields(kk_box_t t, kk_context_t* ctx) {
@@ -65,15 +67,27 @@ static inline kk_box_t kk_ifield_missing(kk_context_t* ctx) {
   return kk_box_null();
 }
 
+// The scan index of the length of the array at `base` in `t`, or -1 when `t` is a constructor without it.
+// The base is a constant in every call, so a non-negative one costs nothing.
+static inline kk_ssize_t kk_ifield_read_base(kk_box_t t, kk_integer_t base, kk_context_t* ctx) {
+  kk_ssize_t b = kk_ifield_base(base);
+  if (b >= 0) return b;
+  b = -b - 1;
+  return (kk_likely(b < kk_block_scan_fsize(kk_ptr_unbox(t, ctx))) ? b : -1);
+}
+
 static inline kk_integer_t kk_ifield_len(kk_box_t t, kk_integer_t base, kk_context_t* ctx) {
+  kk_ssize_t b = kk_ifield_read_base(t, base, ctx);
+  if kk_unlikely(b < 0) return kk_integer_from_small(0);
   kk_integer_t n;
-  n.ibox = kk_ifield_count_word(kk_ifield_fields(t, ctx), kk_ifield_base(base));
+  n.ibox = kk_ifield_count_word(kk_ifield_fields(t, ctx), b);
   return n;
 }
 
 static inline kk_box_t kk_ifield_at(kk_box_t t, kk_integer_t base, kk_integer_t i, kk_context_t* ctx) {
   kk_box_t* f = kk_ifield_fields(t, ctx);
-  kk_ssize_t b = kk_ifield_base(base);
+  kk_ssize_t b = kk_ifield_read_base(t, base, ctx);
+  if kk_unlikely(b < 0) return kk_ifield_missing(ctx);
   kk_ssize_t j = kk_ifield_index(i, kk_ifield_count_word(f, b));
   return kk_box_dup(f[b + 1 + j], ctx);
 }
