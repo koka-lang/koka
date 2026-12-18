@@ -26,6 +26,7 @@ import Common.Range (rangeNull)
 import Common.Syntax
 import Common.Unique (HasUnique)
 import Common.Name
+import Common.NamePrim( nameEffectOpen )
 import Common.NameMap (NameMap)
 import qualified Common.NameMap  as M
 import Common.NameSet (NameSet)
@@ -354,23 +355,28 @@ replaceCall name expr0 sort bools args mybeTypeArgs
 
       return $ Let [DefRec [specDef]] (App (Var (defTName specDef) InfoNone) newArgs)
 
--- A specialized argument that is a lambda without free variables is substituted into the body instead of bound.
--- Bound to a local value it stays a closure that is called indirectly at each use;
+-- A specialized argument that is closed and free to copy is substituted into the body instead of bound:
+-- a lambda without free variables, a top-level function, or either under a type application or an `@open` (an effect cast).
+-- Bound to a local value it stays a closure that is called indirectly at each use, and a call that passes it on sees only the local name, which `goodArg` rejects;
 -- substituted, it reduces at each call, and a call that passes it on can specialize on it in turn.
--- Copies cost no allocation, as a closed lambda is static.
+-- Copies cost no allocation, as a closed lambda is static and the others are references to a static function.
 -- The substitution happens after `specInnerCalls`, which recognises the recursive calls by the parameter name.
 partitionClosedLambdas :: [DefGroup] -> ([(TName,Expr)], [DefGroup])
 partitionClosedLambdas dgs
   = foldr part ([],[]) dgs
   where
-    part (DefNonRec def) (closed, bound)  | isClosedLambda (defExpr def)
+    part (DefNonRec def) (closed, bound)  | isCopyable (defExpr def) && tnamesIsEmpty (freeLocals (defExpr def))
       = ((defTName def, defExpr def) : closed, bound)
     part dg (closed, bound)
       = (closed, dg : bound)
-    isClosedLambda expr
+    isCopyable expr
       = case expr of
-          Lam{} -> tnamesIsEmpty (freeLocals expr)
-          _     -> False
+          Lam{}                 -> True
+          Var _ info            -> case info of { InfoNone -> False; _ -> True }
+          TypeApp e _           -> isCopyable e
+          TypeLam _ e           -> isCopyable e
+          App (TypeApp (Var open _) _) [f] | getName open == nameEffectOpen -> isCopyable f
+          _                     -> False
 
 fnTypeParams :: Expr -> [TypeVar]
 fnTypeParams (TypeLam typeParams _) = typeParams
