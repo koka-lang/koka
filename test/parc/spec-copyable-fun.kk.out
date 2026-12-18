@@ -1,0 +1,483 @@
+module parc/spec-copyable-fun
+import std/core/types = std/core/types pub = "";
+import std/core/hnd = std/core/hnd pub = "";
+import std/core/exn = std/core/exn pub = "";
+import std/core/bool = std/core/bool pub = "";
+import std/core/order = std/core/order pub = "";
+import std/core/char = std/core/char pub = "";
+import std/core/int = std/core/int pub = "";
+import std/core/vector = std/core/vector pub = "";
+import std/core/bytes = std/core/bytes pub = "";
+import std/core/bslice = std/core/bslice pub = "";
+import std/core/string = std/core/string pub = "";
+import std/core/sslice = std/core/sslice pub = "";
+import std/core/list = std/core/list pub = "";
+import std/core/maybe = std/core/maybe pub = "";
+import std/core/maybe2 = std/core/maybe2 pub = "";
+import std/core/either = std/core/either pub = "";
+import std/core/result = std/core/result pub = "";
+import std/core/tuple = std/core/tuple pub = "";
+import std/core/lazy = std/core/lazy pub = "";
+import std/core/show = std/core/show pub = "";
+import std/core/debug = std/core/debug pub = "";
+import std/core/delayed = std/core/delayed pub = "";
+import std/core/console = std/core/console pub = "";
+import std/core = std/core = "";
+// monadic lift
+fun @mlift-xxx : forall<e> (@y-x10190 : order, @y-x10191 : int) -> <div|e> int
+ = fn<<div|e>>(@y-x10190: order, @y-x10191: int){
+ val x@xxx : int
+ = val @match-x45 : bool
+ = std/core/order/(!=)(@y-x10190, std/core/types/Gt);
+ match (@match-x45) {
+ (std/core/types/True() : bool )
+ -> 1;
+ (@skip std/core/types/False() : bool )
+ -> 0;
+ };
+ std/core/int/int-add(x@xxx, @y-x10191);
+ };
+// monadic lift
+fun @mlift-xxx : forall<a,e> (?cmp : (a, a) -> <div|e> order, lo : a, xx : list<a>, @y-x10190 : order) -> <div|e> int
+ = fn<<div|e>>(@implicit/cmp: (251, 251) -> <div|252> order, lo: 251, xx: list<0>, @y-x10190@0: order){
+ val x@xxx : int
+ = parc/spec-copyable-fun/@unroll-xxx(xx, lo, ?cmp);
+ val @match-x44 : bool
+ = std/core/yielding();
+ match (@match-x44) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(x@xxx);
+ std/core/types/@unbox((std/core/yield-extend((fn<e>(@b-x1: 10115){
+ val @y-x10191@0@3 : int
+ = (std/core/types/@unbox(@b-x1));
+ (std/core/types/@box((parc/spec-copyable-fun/@mlift-xxx(@y-x10190@0, @y-x10191@0@3))));
+ }))));
+ (@skip std/core/types/False() : bool )
+ -> parc/spec-copyable-fun/@mlift-xxx(@y-x10190@0, x@xxx);
+ };
+ };
+// The comparison of an int is the total `int/cmp`, which `?cmp : (a,a) -> <div|e> order` takes cast by `@open`@
+// Specialization substitutes the cast function into `within` instead of binding it, as it is free to copy,
+// so both calls to `count-from` specialize in turn and compare ints directly instead of calling a closure@
+fun @unroll-xxx : forall<a,e> (xs : list<a>, lo : a, ?cmp : (a, a) -> <div|e> order) -> <div|e> int
+ = fn<<div|e>>(xs: list<0>, lo@xxx: 251, @implicit/cmp@xxx: (251, 251) -> <div|252> order){
+ match (xs) {
+ (std/core/types/Cons((x@xxx: 251), (xx@xxx: list<0>)) : list<a> )
+ -> val _ : ()
+ = (match ((std/core/types/@is-unique(xs))) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/Unit;
+ std/core/types/@free(xs);
+ _
+ -> val _ : ()
+ = val _ : a
+ = std/core/types/@dup(x@xxx);
+ val _ : list<a>
+ = std/core/types/@dup(xx@xxx);
+ std/core/types/Unit;
+ val _ : ()
+ = std/core/types/@dec-ref(xs);
+ std/core/types/Unit;
+ });
+ val x@xxx : order
+ = std/core/types/@dup(?cmp@xxx)((std/core/types/@dup(lo@xxx)), x@xxx);
+ val @match-x41 : bool
+ = std/core/yielding();
+ (match (@match-x41) {
+ (std/core/types/True() : bool )
+ -> std/core/types/@unbox((std/core/yield-extend((fn<e>(@b-x5: 10115){
+ val @y-x10190@1@10 : order
+ = (std/core/types/@unbox(@b-x5));
+ (std/core/types/@box((parc/spec-copyable-fun/@mlift-xxx(?cmp@xxx, lo@xxx, xx@xxx, @y-x10190@1@10))));
+ }))));
+ (@skip std/core/types/False() : bool )
+ -> val x@xxx : int
+ = parc/spec-copyable-fun/@unroll-xxx(xx@xxx, lo@xxx, ?cmp@xxx);
+ val @match-x42 : bool
+ = std/core/yielding();
+ (match (@match-x42) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(x@xxx);
+ std/core/types/@unbox((std/core/yield-extend((fn<e>(@b-x7: 10115){
+ val @y-x10191@1@11 : int
+ = (std/core/types/@unbox(@b-x7));
+ (std/core/types/@box((parc/spec-copyable-fun/@mlift-xxx(x@xxx, @y-x10191@1@11))));
+ }))));
+ (@skip std/core/types/False() : bool )
+ -> val x@xxx : int
+ = val @match-x43 : bool
+ = std/core/order/(!=)(x@xxx, std/core/types/Gt);
+ (match (@match-x43) {
+ (std/core/types/True() : bool )
+ -> 1;
+ (@skip std/core/types/False() : bool )
+ -> 0;
+ });
+ std/core/int/int-add(x@xxx, x@xxx);
+ });
+ });
+ (@skip std/core/types/Nil() : (list<a>) )
+ -> val _ : ()
+ = std/core/types/@drop(lo@xxx);
+ val _ : ()
+ = std/core/types/@drop(?cmp@xxx);
+ 0;
+ };
+ };
+// unrolling of singleton matches of parc/spec-copyable-fun/@unroll-xxx
+pub fun count-from : forall<a,e> (xs : list<a>, lo : a, ?cmp : (a, a) -> <div|e> order) -> <div|e> int
+ = fn<<div|e>>(xs: list<0>, lo: 251, @implicit/cmp: (251, 251) -> <div|252> order){
+ match (xs) {
+ (std/core/types/Nil() : (list<a>) )
+ -> val _ : ()
+ = std/core/types/@drop(lo);
+ val _ : ()
+ = std/core/types/@drop(?cmp);
+ 0;
+ _
+ -> parc/spec-copyable-fun/@unroll-xxx(xs, lo, ?cmp);
+ };
+ };
+// monadic lift
+fun @mlift-xxx : forall<a,e> (?cmp : (a, a) -> <div|e> order, lo : a, x : a, xs : list<a>, @y-x10196 : order) -> <div|e> int
+ = fn<<div|e>>(@implicit/cmp: (724, 724) -> <div|725> order, lo: 724, x: 724, xs: list<0>, @y-x10196: order){
+ val @match-x40 : bool
+ = std/core/order/(==)(@y-x10196, std/core/types/Gt);
+ match (@match-x40) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(lo);
+ (match (xs) {
+ (std/core/types/Nil() : (list<a>) )
+ -> val _ : ()
+ = std/core/types/@drop(x);
+ val _ : ()
+ = std/core/types/@drop(?cmp);
+ 0;
+ _
+ -> parc/spec-copyable-fun/@unroll-xxx(xs, x, ?cmp);
+ });
+ (@skip std/core/types/False() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(x);
+ (match (xs) {
+ (std/core/types/Nil() : (list<a>) )
+ -> val _ : ()
+ = std/core/types/@drop(lo);
+ val _ : ()
+ = std/core/types/@drop(?cmp);
+ 0;
+ _
+ -> parc/spec-copyable-fun/@unroll-xxx(xs, lo, ?cmp);
+ });
+ };
+ };
+// monadic lift
+fun @mlift-xxx : forall<a,e> (?cmp : (a, a) -> <div|e> order, lo : a, x : a, xs : list<a>, @y-x10195 : order) -> <div|e> int
+ = fn<<div|e>>(@implicit/cmp: (724, 724) -> <div|725> order, lo: 724, x: 724, xs: list<0>, @y-x10195: order){
+ val @match-x38 : bool
+ = std/core/order/(==)(@y-x10195, std/core/types/Gt);
+ match (@match-x38) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(xs);
+ val _ : ()
+ = std/core/types/@drop(x);
+ val _ : ()
+ = std/core/types/@drop(lo);
+ val _ : ()
+ = std/core/types/@drop(?cmp);
+ 0;
+ (@skip std/core/types/False() : bool )
+ -> val x@xxx : order
+ = std/core/types/@dup(?cmp)((std/core/types/@dup(lo)), (std/core/types/@dup(x)));
+ val @match-x39 : bool
+ = std/core/yielding();
+ (match (@match-x39) {
+ (std/core/types/True() : bool )
+ -> std/core/types/@unbox((std/core/yield-extend((fn<e>(@b-x13: 10115){
+ val @y-x10196@15 : order
+ = (std/core/types/@unbox(@b-x13));
+ (std/core/types/@box((parc/spec-copyable-fun/@mlift-xxx(?cmp, lo, x, xs, @y-x10196@15))));
+ }))));
+ (@skip std/core/types/False() : bool )
+ -> parc/spec-copyable-fun/@mlift-xxx(?cmp, lo, x, xs, x@xxx);
+ });
+ };
+ };
+pub fun within : forall<a,e> (xs : list<a>, lo : a, hi : a, ?cmp : (a, a) -> <div|e> order) -> <div|e> int
+ = fn<<div|e>>(xs: list<0>, lo: 724, hi: 724, @implicit/cmp: (724, 724) -> <div|725> order){
+ match (xs) {
+ (std/core/types/Cons((x: 724), (@pat@xxx: list<0>)) : list<a> )
+ -> val _ : a
+ = std/core/types/@dup(x);
+ val x@xxx : order
+ = std/core/types/@dup(?cmp)((std/core/types/@dup(x)), hi);
+ val @match-x34 : bool
+ = std/core/yielding();
+ (match (@match-x34) {
+ (std/core/types/True() : bool )
+ -> std/core/types/@unbox((std/core/yield-extend((fn<e>(@b-x17: 10115){
+ val @y-x10195@22 : order
+ = (std/core/types/@unbox(@b-x17));
+ (std/core/types/@box((parc/spec-copyable-fun/@mlift-xxx(?cmp, lo, x, xs, @y-x10195@22))));
+ }))));
+ (@skip std/core/types/False() : bool )
+ -> val @match-x35 : bool
+ = std/core/order/(==)(x@xxx, std/core/types/Gt);
+ (match (@match-x35) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = (match ((std/core/types/@is-unique(xs))) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = val _ : ()
+ = std/core/types/@drop(x);
+ val _ : ()
+ = std/core/types/@drop(@pat@xxx);
+ std/core/types/Unit;
+ std/core/types/@free(xs);
+ _
+ -> val _ : ()
+ = std/core/types/Unit;
+ val _ : ()
+ = std/core/types/@dec-ref(xs);
+ std/core/types/Unit;
+ });
+ val _ : ()
+ = std/core/types/@drop(x);
+ val _ : ()
+ = std/core/types/@drop(lo);
+ val _ : ()
+ = std/core/types/@drop(?cmp);
+ 0;
+ (@skip std/core/types/False() : bool )
+ -> val x@xxx : order
+ = std/core/types/@dup(?cmp)((std/core/types/@dup(lo)), (std/core/types/@dup(x)));
+ val @match-x36 : bool
+ = std/core/yielding();
+ (match (@match-x36) {
+ (std/core/types/True() : bool )
+ -> std/core/types/@unbox((std/core/yield-extend((fn<e>(@b-x19: 10115){
+ val @y-x10196@23 : order
+ = (std/core/types/@unbox(@b-x19));
+ (std/core/types/@box((parc/spec-copyable-fun/@mlift-xxx(?cmp, lo, x, xs, @y-x10196@23))));
+ }))));
+ (@skip std/core/types/False() : bool )
+ -> val @match-x37 : bool
+ = std/core/order/(==)(x@xxx, std/core/types/Gt);
+ (match (@match-x37) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(lo);
+ (match (xs) {
+ (std/core/types/Nil() : (list<a>) )
+ -> val _ : ()
+ = std/core/types/@drop(x);
+ val _ : ()
+ = std/core/types/@drop(?cmp);
+ 0;
+ _
+ -> parc/spec-copyable-fun/@unroll-xxx(xs, x, ?cmp);
+ });
+ (@skip std/core/types/False() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(x);
+ (match (xs) {
+ (std/core/types/Nil() : (list<a>) )
+ -> val _ : ()
+ = std/core/types/@drop(lo);
+ val _ : ()
+ = std/core/types/@drop(?cmp);
+ 0;
+ _
+ -> parc/spec-copyable-fun/@unroll-xxx(xs, lo, ?cmp);
+ });
+ });
+ });
+ });
+ });
+ (@skip std/core/types/Nil() : (list<a>) )
+ -> val _ : ()
+ = std/core/types/@drop(lo);
+ val _ : ()
+ = std/core/types/@drop(hi);
+ val _ : ()
+ = std/core/types/@drop(?cmp);
+ 0;
+ };
+ };
+// lifted local: @lift-xxx, ints-within, @spec-x10150
+// specialized: parc/spec-copyable-fun/@unroll-xxx, on parameters @implicit/@uniq-cmp@xxx, using:
+// @implicit/@uniq-cmp@xxx = std/core/types/@open<(total :: E),(div :: X),(x : int, y : int) -> order,(x : int, y : int) -> (div :: X) order>(std/core/int/cmp)
+fun @lift-xxx : (@uniq-uniq-xs@xxx : list<int>, @uniq-uniq-lo@xxx : int) -> div int
+ = fn<div>(@uniq-uniq-xs@xxx: list<int>, @uniq-uniq-lo@xxx: int){
+ match (@uniq-uniq-xs@xxx) {
+ (std/core/types/Cons(((@skip std/core/types/@Box((@uniq-uniq-x@xxx: int)) : @box ) as @box-xxx: @box), (@uniq-uniq-xx@xxx: list<int>)) : list<int> )
+ -> val _ : ()
+ = (match ((std/core/types/@is-unique(@uniq-uniq-xs@xxx))) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/Unit;
+ std/core/types/@free(@uniq-uniq-xs@xxx);
+ _
+ -> val _ : ()
+ = val _ : int
+ = std/core/types/@dup(@uniq-uniq-x@xxx);
+ val _ : list<int>
+ = std/core/types/@dup(@uniq-uniq-xx@xxx);
+ std/core/types/Unit;
+ val _ : ()
+ = std/core/types/@dec-ref(@uniq-uniq-xs@xxx);
+ std/core/types/Unit;
+ });
+ val @uniq-uniq-x@xxx : int
+ = val @match-x32 : bool
+ = std/core/order/(!=)(val @brw-x33 : order
+ = (std/core/int/cmp(@uniq-uniq-lo@xxx, @uniq-uniq-x@xxx));
+ val _ : ()
+ = (std/core/types/@drop(@uniq-uniq-x@xxx));
+ @brw-x33, std/core/types/Gt);
+ (match (@match-x32) {
+ (std/core/types/True() : bool )
+ -> 1;
+ (@skip std/core/types/False() : bool )
+ -> 0;
+ });
+ val @uniq-uniq-y@xxx : int
+ = parc/spec-copyable-fun/@lift-xxx(@uniq-uniq-xx@xxx, @uniq-uniq-lo@xxx);
+ std/core/int/int-add(@uniq-uniq-x@xxx, @uniq-uniq-y@xxx);
+ (@skip std/core/types/Nil() : (list<int>) )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-uniq-lo@xxx);
+ 0;
+ };
+ };
+// lifted local: @lift-xxx, ints-within, @spec-x10174
+// specialized: parc/spec-copyable-fun/@unroll-xxx, on parameters @implicit/@uniq-cmp@xxx, using:
+// @implicit/@uniq-cmp@xxx = std/core/types/@open<(total :: E),(div :: X),(x : int, y : int) -> order,(x : int, y : int) -> (div :: X) order>(std/core/int/cmp)
+fun @lift-xxx : (@uniq-uniq-xs@xxx : list<int>, @uniq-uniq-lo@xxx : int) -> div int
+ = fn<div>(@uniq-uniq-xs@xxx: list<int>, @uniq-uniq-lo@xxx: int){
+ match (@uniq-uniq-xs@xxx) {
+ (std/core/types/Cons(((@skip std/core/types/@Box((@uniq-uniq-x@xxx: int)) : @box ) as @box-xxx: @box), (@uniq-uniq-xx@xxx: list<int>)) : list<int> )
+ -> val _ : ()
+ = (match ((std/core/types/@is-unique(@uniq-uniq-xs@xxx))) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/Unit;
+ std/core/types/@free(@uniq-uniq-xs@xxx);
+ _
+ -> val _ : ()
+ = val _ : int
+ = std/core/types/@dup(@uniq-uniq-x@xxx);
+ val _ : list<int>
+ = std/core/types/@dup(@uniq-uniq-xx@xxx);
+ std/core/types/Unit;
+ val _ : ()
+ = std/core/types/@dec-ref(@uniq-uniq-xs@xxx);
+ std/core/types/Unit;
+ });
+ val @uniq-uniq-x@xxx : int
+ = val @match-x30 : bool
+ = std/core/order/(!=)(val @brw-x31 : order
+ = (std/core/int/cmp(@uniq-uniq-lo@xxx, @uniq-uniq-x@xxx));
+ val _ : ()
+ = (std/core/types/@drop(@uniq-uniq-x@xxx));
+ @brw-x31, std/core/types/Gt);
+ (match (@match-x30) {
+ (std/core/types/True() : bool )
+ -> 1;
+ (@skip std/core/types/False() : bool )
+ -> 0;
+ });
+ val @uniq-uniq-y@xxx : int
+ = parc/spec-copyable-fun/@lift-xxx(@uniq-uniq-xx@xxx, @uniq-uniq-lo@xxx);
+ std/core/int/int-add(@uniq-uniq-x@xxx, @uniq-uniq-y@xxx);
+ (@skip std/core/types/Nil() : (list<int>) )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-uniq-lo@xxx);
+ 0;
+ };
+ };
+// lifted local: ints-within, @spec-x10123
+// specialized: parc/spec-copyable-fun/within, on parameters @implicit/@uniq-cmp@xxx, using:
+// @implicit/@uniq-cmp@xxx = std/core/types/@open<(total :: E),(div :: X),(x : int, y : int) -> order,(x : int, y : int) -> (div :: X) order>(std/core/int/cmp)
+fun @lift-xxx : (@uniq-uniq-xs@xxx : list<int>, @uniq-uniq-lo@xxx : int, @uniq-uniq-hi@xxx : int) -> div int
+ = fn<div>(@uniq-uniq-xs@xxx: list<int>, @uniq-uniq-lo@xxx: int, @uniq-uniq-hi@xxx: int){
+ match (@uniq-uniq-xs@xxx) {
+ (std/core/types/Cons(((@skip std/core/types/@Box((@uniq-uniq-x@xxx: int)) : @box ) as @box-xxx: @box), (@uniq-uniq-pat@xxx: list<int>)) : list<int> )
+ -> val _ : int
+ = std/core/types/@dup(@uniq-uniq-x@xxx);
+ val @match-x27 : bool
+ = std/core/order/(==)(val @brw-x29 : order
+ = (std/core/int/cmp(@uniq-uniq-x@xxx, @uniq-uniq-hi@xxx));
+ val _ : ()
+ = (std/core/types/@drop(@uniq-uniq-hi@xxx));
+ @brw-x29, std/core/types/Gt);
+ (match (@match-x27) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = (match ((std/core/types/@is-unique(@uniq-uniq-xs@xxx))) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = val _ : ()
+ = std/core/types/@drop(@uniq-uniq-x@xxx);
+ val _ : ()
+ = std/core/types/@drop(@uniq-uniq-pat@xxx);
+ std/core/types/Unit;
+ std/core/types/@free(@uniq-uniq-xs@xxx);
+ _
+ -> val _ : ()
+ = std/core/types/Unit;
+ val _ : ()
+ = std/core/types/@dec-ref(@uniq-uniq-xs@xxx);
+ std/core/types/Unit;
+ });
+ val _ : ()
+ = std/core/types/@drop(@uniq-uniq-x@xxx);
+ val _ : ()
+ = std/core/types/@drop(@uniq-uniq-lo@xxx);
+ 0;
+ (@skip std/core/types/False() : bool )
+ -> val @match-x28 : bool
+ = std/core/order/(==)((std/core/int/cmp(@uniq-uniq-lo@xxx, @uniq-uniq-x@xxx)), std/core/types/Gt);
+ (match (@match-x28) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-uniq-lo@xxx);
+ (match (@uniq-uniq-xs@xxx) {
+ (std/core/types/Nil() : (list<int>) )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-uniq-x@xxx);
+ 0;
+ _
+ -> parc/spec-copyable-fun/@lift-xxx(@uniq-uniq-xs@xxx, @uniq-uniq-x@xxx);
+ });
+ (@skip std/core/types/False() : bool )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-uniq-x@xxx);
+ (match (@uniq-uniq-xs@xxx) {
+ (std/core/types/Nil() : (list<int>) )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-uniq-lo@xxx);
+ 0;
+ _
+ -> parc/spec-copyable-fun/@lift-xxx(@uniq-uniq-xs@xxx, @uniq-uniq-lo@xxx);
+ });
+ });
+ });
+ (@skip std/core/types/Nil() : (list<int>) )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-uniq-lo@xxx);
+ val _ : ()
+ = std/core/types/@drop(@uniq-uniq-hi@xxx);
+ 0;
+ };
+ };
+pub fun ints-within : (xs : list<int>) -> div int
+ = fn<div>(xs: list<int>){
+ parc/spec-copyable-fun/@lift-xxx(xs, 1, 5);
+ };
