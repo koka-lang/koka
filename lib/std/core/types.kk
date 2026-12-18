@@ -579,6 +579,15 @@ pub inline extern @ifield-len( ^t : a, ^base : int, ^fld : int ) : int
   c inline "kk_ifield_len(#1,#2,kk_context())"
   js inline "$std_core_types._ifield_len(#1,#3)"
 
+// The length and an unchecked read by a machine index: a capacity is a small literal, so every index of an inline array fits an `int32`.
+pub inline extern @ifield-len32( ^t : a, ^base : int, ^fld : int ) : int32
+  c inline "(int32_t)kk_ifield_count(kk_ifield_fields(#1,kk_context()),kk_ifield_base(#2))"
+  js inline "Number($std_core_types._ifield_len(#1,#3))"
+
+pub inline extern @ifield-at-unsafe32( ^t : a, ^base : int, ^fld : int, ^i : int32 ) : b
+  c inline "kk_box_dup(kk_ifield_fields(#1,kk_context())[kk_ifield_base(#2) + 1 + #4],kk_context())"
+  js inline "$std_core_types._ifield_at_unsafe(#1,#3,#4)"
+
 pub inline extern @ifield-at( ^t : a, ^base : int, ^fld : int, ^i : int ) : b
   c inline "kk_ifield_at(#1,#2,#4,kk_context())"
   js inline "$std_core_types._ifield_at(#1,#3,#4)"
@@ -625,6 +634,16 @@ pub inline fun inline-array/len( ^v : inline-array<o,a> ) : int
 pub inline fun inline-array/at-unsafe( ^v : inline-array<o,a>, ^i : int ) : a
   match v
     InlineArray(owner, base, fld) -> @ifield-at-unsafe(owner, base, fld, i)
+
+// The number of elements as a machine integer, for index loops without the overflow checks of `int` arithmetic.
+pub inline fun inline-array/len32( ^v : inline-array<o,a> ) : int32
+  match v
+    InlineArray(owner, base, fld) -> @ifield-len32(owner, base, fld)
+
+// `at-unsafe` by a machine index: the caller must have checked `0 <= i < v.len32`.
+pub inline fun int32/at-unsafe( ^v : inline-array<o,a>, ^i : int32 ) : a
+  match v
+    InlineArray(owner, base, fld) -> @ifield-at-unsafe32(owner, base, fld, i)
 
 // The updates return the owner with its array updated: in place when the owner is unique, else in a copy of it.
 // An index out of range, or a full array, is a fatal error.

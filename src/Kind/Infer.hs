@@ -311,8 +311,16 @@ synAccessors modName info
                          in tForall (dataInfoParams info ++ foralls) $
                             typeFun [(arg,dataTp)] (if isPartial then typePartial else typeTotal) rho
 
-                expr       = Ann (Lam [ValueBinder arg Nothing Nothing rng rng] caseExpr True rng) fullTp xrng
+                expr       = Ann (Lam [ValueBinder arg Nothing Nothing rng rng] (maybe caseExpr id uniformView) True rng) fullTp xrng
                 caseExpr   = Case (Var arg False rng) (map snd branches ++ defaultBranch) False rng
+
+                -- an inline array at the same place in every constructor has one view, which needs no match on the constructor
+                uniformView
+                  = case [(conArrayBase con arr, lenIdx, cap) | con <- dataInfoConstrs info, arr@(n,lenIdx,cap) <- conInfoArrays con, n == name] of
+                      places@((Just base,lenIdx,cap):_) | length places == length (dataInfoConstrs info) && all (== (Just base,lenIdx,cap)) places
+                        -> let lit i = Lit (LitInt (toInteger i) rng)
+                           in Just (App (Var nameInlineArray False rng) [(Nothing,Var arg False rng),(Nothing,lit base),(Nothing,lit (lenIdx+1)),(Nothing,lit cap)] rng)
+                      _ -> Nothing
                 -- visibility = if (all (==Public) (map fst branches)) then Public else Private
 
                 isPartial = (length branches < length (dataInfoConstrs info)) || dataInfoIsOpen info
