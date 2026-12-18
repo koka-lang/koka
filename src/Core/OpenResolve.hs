@@ -236,6 +236,11 @@ isHandlerFree expr
       Var vname _ -> case handlerFreeFunType (typeOf vname) of
                        Nothing   -> True
                        Just ok   -> ok && (isSystemCoreName (getName vname))
+      -- neither a binding nor a match installs a handler, so they are handler-free when their parts are
+      Let dgs body -> all isHandlerFree (body : map defExpr (flattenDefGroups dgs))
+      Case scruts branches
+                  -> all isHandlerFree scruts &&
+                     and [isHandlerFree test && isHandlerFree e | Branch _ guards <- branches, Guard test e <- guards]
       Con{} -> True
       Lit{} -> True
       _     -> False
