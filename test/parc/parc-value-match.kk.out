@@ -1,0 +1,229 @@
+module parc/parc-value-match
+import std/core/types = std/core/types pub = "";
+import std/core/hnd = std/core/hnd pub = "";
+import std/core/exn = std/core/exn pub = "";
+import std/core/bool = std/core/bool pub = "";
+import std/core/order = std/core/order pub = "";
+import std/core/char = std/core/char pub = "";
+import std/core/int = std/core/int pub = "";
+import std/core/vector = std/core/vector pub = "";
+import std/core/bytes = std/core/bytes pub = "";
+import std/core/bslice = std/core/bslice pub = "";
+import std/core/string = std/core/string pub = "";
+import std/core/sslice = std/core/sslice pub = "";
+import std/core/list = std/core/list pub = "";
+import std/core/maybe = std/core/maybe pub = "";
+import std/core/maybe2 = std/core/maybe2 pub = "";
+import std/core/either = std/core/either pub = "";
+import std/core/result = std/core/result pub = "";
+import std/core/tuple = std/core/tuple pub = "";
+import std/core/lazy = std/core/lazy pub = "";
+import std/core/show = std/core/show pub = "";
+import std/core/debug = std/core/debug pub = "";
+import std/core/delayed = std/core/delayed pub = "";
+import std/core/console = std/core/console pub = "";
+import std/core = std/core = "";
+// A matched value type is dropped field by field: each used field is moved out,
+// and only the unused fields are dropped (here `right`), with no drop of the value itself@
+pub value{0,6,8} type parc/parc-value-match/parts[3,1,4,74] <a> :: V -> V {
+ pub con parc/parc-value-match/Parts[4,3,4,7](left: (list :: V -> V)<a>, n: int, mid: (maybe :: V -> V)<a>, right: (list :: V -> V)<a>, m: int){0,6,8} : forall<a> (left : (list :: V -> V)<a>, n : int, mid : (maybe :: V -> V)<a>, right : (list :: V -> V)<a>, m : int) -> (parc/parc-value-match/parts :: V -> V)<a> = 1;
+};
+// Automatically generated@ Retrieves the `left` constructor field of the `:parts` type@
+pub fun parts/left : forall<a> (^ parts : parc/parc-value-match/parts<a>) -> list<a>
+ = fn(parts: parc/parc-value-match/parts<0>){
+ match (parts) {
+ (@skip parc/parc-value-match/Parts((@x: list<0>), (@pat@xxx: int), (@pat@xxx: maybe<0>), (@pat@xxx: list<0>), (@pat@xxx: int)) : parc/parc-value-match/parts<a> )
+ -> std/core/types/@dup(@x);
+ };
+ };
+// Automatically generated@ Retrieves the `m` constructor field of the `:parts` type@
+pub fun parts/m : forall<a> (^ parts : parc/parc-value-match/parts<a>) -> int
+ = fn(parts: parc/parc-value-match/parts<0>){
+ match (parts) {
+ (@skip parc/parc-value-match/Parts((@pat@xxx: list<0>), (@pat@xxx: int), (@pat@xxx: maybe<0>), (@pat@xxx: list<0>), (@x: int)) : parc/parc-value-match/parts<a> )
+ -> std/core/types/@dup(@x);
+ };
+ };
+// Automatically generated@ Retrieves the `mid` constructor field of the `:parts` type@
+pub fun parts/mid : forall<a> (^ parts : parc/parc-value-match/parts<a>) -> maybe<a>
+ = fn(parts: parc/parc-value-match/parts<0>){
+ match (parts) {
+ (@skip parc/parc-value-match/Parts((@pat@xxx: list<0>), (@pat@xxx: int), (@x: maybe<0>), (@pat@xxx: list<0>), (@pat@xxx: int)) : parc/parc-value-match/parts<a> )
+ -> std/core/types/@dup(@x);
+ };
+ };
+// Automatically generated@ Retrieves the `n` constructor field of the `:parts` type@
+pub fun parts/n : forall<a> (^ parts : parc/parc-value-match/parts<a>) -> int
+ = fn(parts: parc/parc-value-match/parts<0>){
+ match (parts) {
+ (@skip parc/parc-value-match/Parts((@pat@xxx: list<0>), (@x: int), (@pat@xxx: maybe<0>), (@pat@xxx: list<0>), (@pat@xxx: int)) : parc/parc-value-match/parts<a> )
+ -> std/core/types/@dup(@x);
+ };
+ };
+// Automatically generated@ Retrieves the `right` constructor field of the `:parts` type@
+pub fun parts/right : forall<a> (^ parts : parc/parc-value-match/parts<a>) -> list<a>
+ = fn(parts: parc/parc-value-match/parts<0>){
+ match (parts) {
+ (@skip parc/parc-value-match/Parts((@pat@xxx: list<0>), (@pat@xxx: int), (@pat@xxx: maybe<0>), (@x: list<0>), (@pat@xxx: int)) : parc/parc-value-match/parts<a> )
+ -> std/core/types/@dup(@x);
+ };
+ };
+pub fun parts/@copy : forall<a> (@this : parc/parc-value-match/parts<a>, left : ? (list<a>), n : ? int, mid : ? (maybe<a>), right : ? (list<a>), m : ? int) -> parc/parc-value-match/parts<a>
+ = fn(@this: parc/parc-value-match/parts<0>, left: ? (list<0>), n: ? int, mid: ? (maybe<0>), right: ? (list<0>), m: ? int){
+ parc/parc-value-match/Parts((match (left) {
+ (std/core/types/@OptArg(((@skip std/core/types/@Box((@uniq-left@xxx: list<0>)) : @box ) as @box-xxx: @box)) : ? (list<a>) )
+ -> @uniq-left@xxx;
+ (@skip std/core/types/@NoOptArg() : ? (list<a>) )
+ -> (match (@this) {
+ (@skip parc/parc-value-match/Parts((@x: list<0>), (@pat@xxx: int), (@pat@xxx: maybe<0>), (@pat@xxx: list<0>), (@pat@xxx: int)) : parc/parc-value-match/parts<a> )
+ -> val _ : list<a>
+ = std/core/types/@dup(@x);
+ @x;
+ });
+ }), (match (n) {
+ (std/core/types/@OptArg(((@skip std/core/types/@Box((@uniq-n@xxx: int)) : @box ) as @box-xxx: @box)) : ? int )
+ -> @uniq-n@xxx;
+ (@skip std/core/types/@NoOptArg() : ? int )
+ -> (match (@this) {
+ (@skip parc/parc-value-match/Parts((@pat@xxx: list<0>), (@x@xxx: int), (@pat@xxx: maybe<0>), (@pat@xxx: list<0>), (@pat@xxx: int)) : parc/parc-value-match/parts<a> )
+ -> val _ : int
+ = std/core/types/@dup(@x@xxx);
+ @x@xxx;
+ });
+ }), (match (mid) {
+ (std/core/types/@OptArg(((@skip std/core/types/@Box((@uniq-mid@xxx: maybe<0>)) : @box ) as @box-xxx: @box)) : ? (maybe<a>) )
+ -> val _ : maybe<a>
+ = std/core/types/@dup(@uniq-mid@xxx);
+ val _ : ()
+ = std/core/types/@drop(@box-xxx);
+ @uniq-mid@xxx;
+ (@skip std/core/types/@NoOptArg() : ? (maybe<a>) )
+ -> (match (@this) {
+ (@skip parc/parc-value-match/Parts((@pat@xxx: list<0>), (@pat@xxx: int), (@x@xxx: maybe<0>), (@pat@xxx: list<0>), (@pat@xxx: int)) : parc/parc-value-match/parts<a> )
+ -> val _ : maybe<a>
+ = std/core/types/@dup(@x@xxx);
+ @x@xxx;
+ });
+ }), (match (right) {
+ (std/core/types/@OptArg(((@skip std/core/types/@Box((@uniq-right@xxx: list<0>)) : @box ) as @box-xxx: @box)) : ? (list<a>) )
+ -> @uniq-right@xxx;
+ (@skip std/core/types/@NoOptArg() : ? (list<a>) )
+ -> (match (@this) {
+ (@skip parc/parc-value-match/Parts((@pat@xxx: list<0>), (@pat@xxx: int), (@pat@xxx: maybe<0>), (@x@xxx: list<0>), (@pat@xxx: int)) : parc/parc-value-match/parts<a> )
+ -> val _ : list<a>
+ = std/core/types/@dup(@x@xxx);
+ @x@xxx;
+ });
+ }), (match (m) {
+ (std/core/types/@OptArg(((@skip std/core/types/@Box((@uniq-m@xxx: int)) : @box ) as @box-xxx: @box)) : ? int )
+ -> val _ : ()
+ = std/core/types/@drop(@this);
+ @uniq-m@xxx;
+ (@skip std/core/types/@NoOptArg() : ? int )
+ -> (match (@this) {
+ (@skip parc/parc-value-match/Parts((@pat@xxx: list<0>), (@pat@xxx: int), (@pat@xxx: maybe<0>), (@pat@xxx: list<0>), (@x@xxx: int)) : parc/parc-value-match/parts<a> )
+ -> val _ : ()
+ = std/core/types/@drop(@pat@xxx);
+ val _ : ()
+ = std/core/types/@drop(@pat@xxx);
+ val _ : ()
+ = std/core/types/@drop(@pat@xxx);
+ val _ : ()
+ = std/core/types/@drop(@pat@xxx);
+ @x@xxx;
+ });
+ }));
+ };
+pub fun use-parts : forall<a> (p : parc/parc-value-match/parts<a>) -> int
+ = fn(p: parc/parc-value-match/parts<0>){
+ match (p) {
+ (@skip parc/parc-value-match/Parts((l: list<0>), (n: int), (mid: maybe<0>), (@pat@xxx: list<0>), (m: int)) : parc/parc-value-match/parts<a> )
+ -> val _ : ()
+ = std/core/types/@drop(@pat@xxx);
+ val x@xxx : int
+ = (match (l) {
+ (std/core/types/Nil() : (list<a>) )
+ -> 0;
+ _
+ -> std/core/@unroll-xxx(l, 0);
+ });
+ val x@xxx : int
+ = std/core/int/int-add(x@xxx, n);
+ val x@xxx : int
+ = std/core/int/int-add(x@xxx, m);
+ std/core/int/int-add(x@xxx, (match (mid) {
+ (std/core/types/Just((@pat@xxx: 250)) : maybe<a> )
+ -> val _ : ()
+ = std/core/types/@drop(@pat@xxx);
+ 1;
+ (@skip std/core/types/Nothing() : (maybe<a>) )
+ -> 0;
+ }));
+ };
+ };
+// lifted local: @lift-xxx, sum-fst, @spec-x10139
+// specialized: std/core/@unroll-xxx, on parameters @uniq-f@xxx, using:
+// @uniq-f@xxx = fn(@uniq-s@xxx: int, @uniq-p@xxx: (int, int)){
+// match (@uniq-p@xxx) {
+// ((@skip std/core/types/Tuple2((@uniq-a@xxx: int) : int, (@uniq-pat@xxx: int) : int) : (int, int) ) as @uniq-pat@xxx: (int, int))
+// -> std/core/int/int-add(@uniq-s@xxx, @uniq-a@xxx);
+// };
+// }
+fun @lift-xxx : (@uniq-uniq-xs@xxx : list<(int, int)>, @uniq-uniq-z@xxx : int) -> int
+ = fn(@uniq-uniq-xs@xxx: list<(int, int)>, @uniq-uniq-z@xxx: int){
+ match (@uniq-uniq-xs@xxx) {
+ (std/core/types/Cons(((@skip std/core/types/@Box((@uniq-uniq-x@xxx: (int, int))) : @box ) as @box-xxx: @box), (@uniq-uniq-xx@xxx: list<(int, int)>)) : list<(int, int)> )
+ -> val _ : ()
+ = (match ((std/core/types/@is-unique(@uniq-uniq-xs@xxx))) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = val _ : (int, int)
+ = std/core/types/@dup(@uniq-uniq-x@xxx);
+ val _ : ()
+ = std/core/types/@drop(@box-xxx);
+ std/core/types/Unit;
+ std/core/types/@free(@uniq-uniq-xs@xxx);
+ _
+ -> val _ : ()
+ = val _ : (int, int)
+ = std/core/types/@dup(@uniq-uniq-x@xxx);
+ val _ : list<(int, int)>
+ = std/core/types/@dup(@uniq-uniq-xx@xxx);
+ std/core/types/Unit;
+ val _ : ()
+ = std/core/types/@dec-ref(@uniq-uniq-xs@xxx);
+ std/core/types/Unit;
+ });
+ parc/parc-value-match/@lift-xxx(@uniq-uniq-xx@xxx, (match (@uniq-uniq-x@xxx) {
+ (@skip std/core/types/Tuple2(((@skip std/core/types/@Box((@uniq-uniq-a@xxx: int)) : @box ) as @box-xxx: @box), ((@skip std/core/types/@Box((@uniq-uniq-pat@xxx: int)) : @box ) as @box-xxx: @box)) : (int, int) )
+ -> val _ : ()
+ = std/core/types/@drop(@uniq-uniq-pat@xxx);
+ std/core/int/int-add(@uniq-uniq-z@xxx, @uniq-uniq-a@xxx);
+ }));
+ (@skip std/core/types/Nil() : (list<(int, int)>) )
+ -> @uniq-uniq-z@xxx;
+ };
+ };
+// lifted local: sum-fst, @spec-x10122
+// specialized: std/core/foldl, on parameters @uniq-f@xxx, using:
+// @uniq-f@xxx = fn(s: int, p: (int, int)){
+// match (p) {
+// ((@skip std/core/types/Tuple2((a: int) : int, (@pat@xxx: int) : int) : (int, int) ) as @pat: (int, int))
+// -> std/core/int/int-add(s, a);
+// };
+// }
+fun @lift-xxx : (@uniq-uniq-xs@xxx : list<(int, int)>, @uniq-uniq-z@xxx : int) -> int
+ = fn(@uniq-uniq-xs@xxx: list<(int, int)>, @uniq-uniq-z@xxx: int){
+ match (@uniq-uniq-xs@xxx) {
+ (std/core/types/Nil() : (list<(int, int)>) )
+ -> @uniq-uniq-z@xxx;
+ _
+ -> parc/parc-value-match/@lift-xxx(@uniq-uniq-xs@xxx, @uniq-uniq-z@xxx);
+ };
+ };
+// The tuple is unboxed from the list: its fields are moved out, with no drop of the tuple@
+pub fun sum-fst : (xs : list<(int, int)>) -> int
+ = fn(xs: list<(int, int)>){
+ parc/parc-value-match/@lift-xxx(xs, 0);
+ };
+test/parc/parc-value-match@kk(3, 1): kind warning: Type parts requires 48 bytes which is rather large for a value type

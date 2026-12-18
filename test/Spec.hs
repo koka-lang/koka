@@ -347,6 +347,8 @@ main = do
   precompile stdcfg "test/lazy/queue/bankers.kk"
   -- precompile mpat-lib so test/cgen/mpat.kk loads it from the .kki
   precompile stdcfg "test/cgen/mpat-lib.kk"
+  -- precompile inline-fields2-lib so test/cgen/inline-fields2.kk loads its inline arrays from the .kki
+  precompile stdcfg "test/cgen/inline-fields2-lib.kk"
   -- precompile specbox-lib so test/cgen/specbox.kk loads it from the .kki
   -- (both carry a -O2 .flags file so they share one build directory)
   precompile stdcfg "test/cgen/specbox-lib.kk"

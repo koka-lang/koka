@@ -836,12 +836,13 @@ constructor defvis foralls resTp
                                         return (Just (fip,exp))
        return (makeUserCon con foralls resTp exists pars mbLazyExpr rng (combineRanges [vrng,rng0,rng,lrng,getRange exists,prng]) vis doc)
 
-makeUserCon :: Name -> [UserTypeBinder] -> UserType -> [UserTypeBinder] -> [(Visibility,ValueBinder UserType (Maybe UserExpr))] -> Maybe (Fip,UserExpr) -> Range -> Range -> Visibility -> String -> (UserCon UserType UserType UserKind, [UserDef])
-makeUserCon con foralls resTp exists pars mbLazyExpr nameRng rng vis doc
-  = (UserCon con exists conParams Nothing mbLazyExpr nameRng rng vis doc
+makeUserCon :: Name -> [UserTypeBinder] -> UserType -> [UserTypeBinder] -> [(Visibility,ValueBinder UserType (Maybe UserExpr),Maybe Int)] -> Maybe (Fip,UserExpr) -> Range -> Range -> Visibility -> String -> (UserCon UserType UserType UserKind, [UserDef])
+makeUserCon con foralls resTp exists pars0 mbLazyExpr nameRng rng vis doc
+  = (UserCon con exists conParams Nothing mbLazyExpr nameRng rng vis doc arrays
     , if (any (isJust . binderExpr . snd) pars) then [creator] else []
     )
   where
+    (pars,arrays) = expandArrayFields pars0
     conParams
       = [(vis,par{ binderExpr = Nothing }) | (vis,par) <- pars]
     creator
@@ -860,6 +861,23 @@ makeUserCon con foralls resTp exists pars mbLazyExpr nameRng rng vis doc
     isJust (Just{}) = True
     isJust _        = False
 
+-- An inline array field `g : t[n]` is stored as `n+1` ordinary fields: its length (an `int`, initially 0) followed by `n` slots of type `t`.
+-- The slots are initially null boxes, so the constructor's creator function can build a value whose arrays are empty.
+-- The fields get the positional names `newFieldName i` (1-based), the names an unnamed field gets, so they have no accessors and an interface prints them unnamed.
+expandArrayFields :: [(Visibility,ValueBinder UserType (Maybe UserExpr),Maybe Int)] -> ([(Visibility,ValueBinder UserType (Maybe UserExpr))],[(Name,Int,Int)])
+expandArrayFields pars
+  = expand 0 pars
+  where
+    expand i [] = ([],[])
+    expand i ((vis,par,Nothing):rest)
+      = let (fields,arrays) = expand (i+1) rest in ((vis,par):fields, arrays)
+    expand i ((vis,par,Just n):rest)
+      = let r        = binderRange par
+            lenField = par{ binderName = newFieldName (i+1), binderType = TpCon nameTpInt r, binderExpr = Just (Lit (LitInt 0 r)) }
+            slot j   = par{ binderName = newFieldName (i+2+j), binderExpr = Just (App (Var nameIFieldNull False r) [] r) }
+            (fields,arrays) = expand (i+1+n) rest
+        in ((vis,lenField) : [(vis,slot j) | j <- [0..n-1]] ++ fields, (binderName par, i, n) : arrays)
+
 conPars defVis
   =   semiBracesRanged (conBinder defVis)
   <|> parensCommasRng (conBinder defVis)   -- deprecated
@@ -868,8 +886,12 @@ conPars defVis
 conBinder defVis
   = do (vis,vrng)    <- visibility defVis
        (name,rng,tp) <- paramType
+       mbArray       <- optionMaybe (do special "["
+                                        (n,_) <- integer
+                                        special "]"
+                                        return (fromInteger n))
        (opt,drng)    <- defaultExpr
-       return (vis, ValueBinder name tp opt rng (combineRanges [vrng,rng,getRange tp,drng]))
+       return (vis, ValueBinder name tp opt rng (combineRanges [vrng,rng,getRange tp,drng]), mbArray)
 {-
     do (name,rng) <- try (do{ (Var name _ rng) <- variable; keyword ":"; return (name,rng) })
        tp <- ptype <?> "field type"
@@ -1119,7 +1141,7 @@ makeEffectDecl decl =
       hndFieldCfc= ValueBinder (newHiddenName "cfc")  (TpCon nameTpInt krng) Nothing krng krng -- first field is the control-flow-context for the handler
       hndFields  = [hndFieldCfc] ++ opFields
 
-      hndCon     = UserCon (toHandlerConName hndName) [] [(Private,fld) | fld <- hndFields] Nothing Nothing krng grng vis ""
+      hndCon     = UserCon (toHandlerConName hndName) [] [(Private,fld) | fld <- hndFields] Nothing Nothing krng grng vis "" []
       hndTpDecl  = DataType hndTpName (tpars {- tparsNonScoped -} ++ [hndEffTp,hndResTp]) [hndCon] grng vis sort
                    DataDefNormal (DataEffect isInstance singleShot)
                    docx -- ("// handlers for the " ++ docEffect)

@@ -43,10 +43,20 @@ import Core.Simplify
 -- Box/unbox transformation
 --------------------------------------------------------------------------
 
-boxCore :: HasCallStack => Core -> Unique Core
-boxCore core
+-- `copiesOnUnbox tp` holds when unboxing a `tp` copies it out of its box, so the box and the unboxed value own separate references.
+boxCore :: HasCallStack => (Type -> Bool) -> Core -> Unique Core
+boxCore copiesOnUnbox core
   = do defs <- boxDefGroups (coreProgDefs core)
-       return (core{ coreProgDefs = defs })
+       return (core{ coreProgDefs = map (reuseDefGroupBoxes copiesOnUnbox) defs })
+
+-- after the simplification in `boxDef`, as the coercion wrappers of polymorphic calls only inline there
+reuseDefGroupBoxes :: (Type -> Bool) -> DefGroup -> DefGroup
+reuseDefGroupBoxes copiesOnUnbox dg
+  = case dg of
+      DefRec defs   -> DefRec (map reuseDef defs)
+      DefNonRec def -> DefNonRec (reuseDef def)
+  where
+    reuseDef def = def{ defExpr = reuseMatchedBoxes copiesOnUnbox (defExpr def) }
 
 
 boxDefGroups :: HasCallStack => DefGroups -> Unique DefGroups
@@ -85,6 +95,16 @@ boxExpr expectTp expr
               return (App fun bargs)
 
 
+      -- A call of a known function coerces each argument and the result at the call site.
+      -- Coercing the function instead wraps it in a lambda whose owned parameters lose the callee's borrows, so a borrowed argument is dup'd and dropped around the call.
+      App e args | Just f <- directCallee e
+                 , Just (_,fparTps,_,fresTp) <- splitFunScheme (boxTypeOf f)
+                 , length fparTps == length args
+                           -> do bargs <- mapM (\(arg,(_,parTp)) -> do let argTp = boxTypeOf arg
+                                                                       barg <- boxExpr argTp arg
+                                                                       bcoerce argTp parTp barg) (zip args fparTps)
+                                 bcoerce fresTp expectTp (App f bargs)
+
       -- Regular
       App e args           -> do let argTps = map boxTypeOf args
                                      eTp    = TFun [(nameNil,tp) | tp <- argTps] typeTotal expectTp
@@ -112,6 +132,41 @@ boxBranch patTps expectTp (Branch patterns guards)
        let binds expr  = makeLet [DefNonRec def | def <- concat defss] expr
        bguards <- mapM (boxGuard expectTp binds) guards
        return (Branch bpatterns bguards)
+
+-- A pattern variable unboxed from a box pattern is boxed again from that same box:
+-- boxing a value type allocates, while the original box is still reachable from the matched value.
+-- Only for types that unboxing copies: for an identity box the variable and its box are one reference,
+-- and Parc would release it once for each.
+-- Only for a variable that is not matched further: Parc gives the fields of a nested match their own references,
+-- which assumes the box is not used again.
+reuseMatchedBoxes :: (Type -> Bool) -> Expr -> Expr
+reuseMatchedBoxes copiesOnUnbox
+  = rewriteBottomUp $ \e ->
+    case e of
+      Case exprs branches
+        -> Case exprs [Branch pats (map (reuseBoxes (concatMap patReboxes pats)) guards) | Branch pats guards <- branches]
+      _ -> e
+  where
+    -- each unboxed variable with the variable that binds its box
+    patReboxes :: Pattern -> [(TName,TName)]
+    patReboxes pat
+      = case pat of
+          PatVar bname (PatCon{patConName=con, patConPatterns=[PatVar x PatWild]}) | getName con == nameBoxCon && copiesOnUnbox (typeOf x)
+            -> [(x,bname)]
+          PatVar _ sub                   -> patReboxes sub
+          PatCon{patConPatterns=pats}    -> concatMap patReboxes pats
+          _                              -> []
+
+reuseBoxes :: [(TName,TName)] -> Guard -> Guard
+reuseBoxes [] guard = guard
+reuseBoxes reboxes (Guard test expr)
+  = Guard (rewrite test) (rewrite expr)
+  where
+    rewrite = rewriteBottomUp $ \e ->
+      case e of
+        App (Var box (InfoExternal _)) [Var x _] | getName box == nameBox, Just b <- lookup x reboxes
+          -> Var b InfoNone
+        _ -> e
 
 boxGuard :: HasCallStack => BoxType -> (Expr -> Expr) -> Guard -> Unique Guard
 boxGuard expectTp binds (Guard test expr)
@@ -186,6 +241,15 @@ boxPatternX fromTp pat
               return (PatVar tname barg, defs)
       PatWild  -> return (pat,[])
       PatLit _ -> return (pat,[])
+
+-- the function of a direct call, under its type applications
+directCallee :: Expr -> Maybe Expr
+directCallee expr
+  = case expr of
+      TypeApp e _   -> directCallee e
+      TypeLam _ e   -> directCallee e
+      Var _ _       -> Just expr
+      _             -> Nothing
 
 -- coerce `expr` of `fromTp` to `toTp`
 bcoerce :: Type -> Type -> Expr -> Unique Expr
@@ -405,7 +469,7 @@ boxConInfo
             Inductive rangeNull [] [Public] True
             [(nameNil,TVar a)]
             (valueReprScan 1) {- size is wrong with knowing the platform ? -}
-            Nothing 1 Public ""
+            Nothing 1 Public "" []
   where
     tp = TForall [a] (TFun [(nameNil,TVar a)] typeTotal typeBoxStar)
     a  = TypeVar (0) kindStar Bound

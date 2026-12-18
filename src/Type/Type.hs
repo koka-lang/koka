@@ -216,6 +216,7 @@ data ConInfo = ConInfo{ conInfoName :: !Name
                       , conInfoTag :: !Int
                       , conInfoVis :: !Visibility
                       , conInfoDoc :: !String
+                      , conInfoArrays :: ![(Name,Int,Int)] -- ^ inline array fields: name, index of its length field in the params, capacity
                       }
 
 instance Show ConInfo where

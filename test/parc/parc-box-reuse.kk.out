@@ -1,0 +1,104 @@
+module parc/parc-box-reuse
+import std/core/types = std/core/types pub = "";
+import std/core/hnd = std/core/hnd pub = "";
+import std/core/exn = std/core/exn pub = "";
+import std/core/bool = std/core/bool pub = "";
+import std/core/order = std/core/order pub = "";
+import std/core/char = std/core/char pub = "";
+import std/core/int = std/core/int pub = "";
+import std/core/vector = std/core/vector pub = "";
+import std/core/bytes = std/core/bytes pub = "";
+import std/core/bslice = std/core/bslice pub = "";
+import std/core/string = std/core/string pub = "";
+import std/core/sslice = std/core/sslice pub = "";
+import std/core/list = std/core/list pub = "";
+import std/core/maybe = std/core/maybe pub = "";
+import std/core/maybe2 = std/core/maybe2 pub = "";
+import std/core/either = std/core/either pub = "";
+import std/core/result = std/core/result pub = "";
+import std/core/tuple = std/core/tuple pub = "";
+import std/core/lazy = std/core/lazy pub = "";
+import std/core/show = std/core/show pub = "";
+import std/core/debug = std/core/debug pub = "";
+import std/core/delayed = std/core/delayed pub = "";
+import std/core/console = std/core/console pub = "";
+import std/core = std/core = "";
+// A value-type key unboxed from a matched box and passed back into polymorphic code reuses that box:
+// `pick(p, d)` passes the `@box` of `p` from the `Cons` instead of allocating a new box for `p`@
+pub fun pick : forall<a> (x : a, y : a) -> a
+ = fn(x: 37, y: 37){
+ val _ : ()
+ = std/core/types/@drop(y);
+ x;
+ };
+pub fun first-or : (xs : list<(int, int)>, d : (int, int)) -> (int, int)
+ = fn(xs: list<(int, int)>, d: (int, int)){
+ match (xs) {
+ (std/core/types/Cons(((@skip std/core/types/@Box((p: (int, int))) : @box ) as @box-xxx: @box), (@pat@xxx: list<(int, int)>)) : list<(int, int)> )
+ -> val _ : ()
+ = (match ((std/core/types/@is-unique(xs))) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = val _ : ()
+ = std/core/types/@drop(@pat@xxx);
+ std/core/types/Unit;
+ std/core/types/@free(xs);
+ _
+ -> val _ : ()
+ = val _ : @box
+ = std/core/types/@dup(@box-xxx);
+ std/core/types/Unit;
+ val _ : ()
+ = std/core/types/@dec-ref(xs);
+ std/core/types/Unit;
+ });
+ std/core/types/@unbox((parc/parc-box-reuse/pick(@box-xxx, (std/core/types/@box(d)))));
+ (@skip std/core/types/Nil() : (list<(int, int)>) )
+ -> d;
+ };
+ };
+// A key that is matched further keeps its own box: its fields are owned separately@
+pub fun first-sum : (xs : list<(int, int)>, d : (int, int)) -> (int, int)
+ = fn(xs: list<(int, int)>, d: (int, int)){
+ match (xs) {
+ (std/core/types/Cons(((@skip std/core/types/@Box(((@skip std/core/types/Tuple2(((@skip std/core/types/@Box((a: int)) : @box ) as @box-xxx: @box), ((@skip std/core/types/@Box((b: int)) : @box ) as @box-xxx: @box)) : (int, int) ) as p: (int, int))) : @box ) as @box-xxx: @box), (@pat@xxx: list<(int, int)>)) : list<(int, int)> )
+ -> val _ : ()
+ = (match ((std/core/types/@is-unique(xs))) {
+ (std/core/types/True() : bool )
+ -> val _ : ()
+ = val _ : ()
+ = std/core/types/@drop(@pat@xxx);
+ val _ : int
+ = std/core/types/@dup(a);
+ val _ : int
+ = std/core/types/@dup(b);
+ val _ : (int, int)
+ = std/core/types/@dup(p);
+ val _ : ()
+ = std/core/types/@drop(@box-xxx);
+ std/core/types/Unit;
+ std/core/types/@free(xs);
+ _
+ -> val _ : ()
+ = val _ : int
+ = std/core/types/@dup(a);
+ val _ : int
+ = std/core/types/@dup(b);
+ val _ : (int, int)
+ = std/core/types/@dup(p);
+ std/core/types/Unit;
+ val _ : ()
+ = std/core/types/@dec-ref(xs);
+ std/core/types/Unit;
+ });
+ val _ : ()
+ = std/core/types/@drop(d);
+ std/core/types/@unbox(val @b-x4@6 : int
+ = (std/core/int/int-add((std/core/types/@dup(a)), b));
+ val @b-x5@7 : int
+ = a;
+ (parc/parc-box-reuse/pick((std/core/types/@box(p)), (std/core/types/@box((std/core/types/Tuple2((std/core/types/@box(@b-x4@6)), (std/core/types/@box(@b-x5@7)))))))));
+ (@skip std/core/types/Nil() : (list<(int, int)>) )
+ -> d;
+ };
+ };

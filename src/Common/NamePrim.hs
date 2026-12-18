@@ -121,6 +121,9 @@ module Common.NamePrim
           -- * Type constructors
           , nameEffectEmpty, nameEffectExtend, nameEffectAppend
 
+          -- * Inline array fields
+          , nameIFieldNull, nameIFieldMissing, nameIFieldLen, nameIFieldAt, nameIFieldSet, nameIFieldInsert, nameIFieldRemove, nameIFieldSlice, nameIFieldClear
+
           , nameTpBool, nameTpInt, nameTpChar
           , nameTpFloat, nameTpFloat32, nameTpFloat16
           , nameTpString, nameTpBytes
@@ -204,6 +207,17 @@ nameType        = newName "@type"
 nameInteractiveModule  = newModuleName "interactive"
 
 nameMain        = newName "@main"
+
+-- Primitives over the slots of an inline array field, addressed by the scan-field index of its length field.
+nameIFieldNull   = coreTypesName "@ifield-null"
+nameIFieldMissing = coreTypesName "@ifield-missing"
+nameIFieldLen    = coreTypesName "@ifield-len"
+nameIFieldAt     = coreTypesName "@ifield-at"
+nameIFieldSet    = coreTypesName "@ifield-set"
+nameIFieldInsert = coreTypesName "@ifield-insert"
+nameIFieldRemove = coreTypesName "@ifield-remove"
+nameIFieldSlice  = coreTypesName "@ifield-slice"
+nameIFieldClear  = coreTypesName "@ifield-clear"
 nameCopy        = newName "@copy"
 nameOpExpr      = newName "@opexpr"
 

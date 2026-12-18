@@ -46,7 +46,7 @@ import Core.Pretty
 import Core.CoreVar
 import Core.Borrowed ( Borrowed, borrowedExtendICore )
 
-import Backend.C.Parc( parcCore )
+import Backend.C.Parc( parcCore, BoxForm(..), getBoxForm' )
 import Backend.C.ParcReuse ( parcReuseCore )
 import Backend.C.ParcReuseSpec (parcReuseSpecialize )
 import Backend.C.Box
@@ -88,7 +88,7 @@ contextParam = text "kk_context_t* _ctx"
 
 genModule :: Bool -> BuildType -> FilePath -> Pretty.Env -> Platform -> Newtypes -> Borrowed -> Bool -> Bool -> Bool -> Bool -> Int -> Maybe (Name,Bool) -> String -> Core -> Asm (Core,Maybe Doc)
 genModule separateMain buildType sourceDir penv platform newtypes borrowed0 enableReuse enableSpecialize enableReuseSpecialize enableBorrowInference stackSize mbMain mainName core0
-  =  do core <- liftUnique (do bcore <- boxCore core0            -- box/unbox transform
+  =  do core <- liftUnique (do bcore <- boxCore (\tp -> getBoxForm' platform newtypes tp `elem` [BoxValue,BoxRaw]) core0  -- box/unbox transform
                                let borrowed = borrowedExtendICore bcore borrowed0
                                pcore <- parcCore penv platform newtypes borrowed enableSpecialize bcore -- precise automatic reference counting
                                -- trace (show (prettyCore defaultEnv (C ctarget) [] pcore)) $ return ()

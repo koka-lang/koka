@@ -558,3 +558,53 @@ pub inline fip extern cctx/empty() : cctx<a,a>
   js "$std_core_types._cctx_empty"
 
 
+
+// ----------------------------------------------------------------------------
+// Inline array fields.
+// A constructor field `g : t[n]` is `n+1` fields: its length, then `n` slots.
+// On the C backend they are consecutive scan fields and `base` is the scan index of the length;
+// on the JavaScript backend they are properties and `fld` is the length's position among the constructor's fields (1-based).
+// Only the accessors the compiler generates for an inline array call these primitives.
+// ----------------------------------------------------------------------------
+
+extern import
+  c header-end-file "inline/types-ifield.h"
+
+// The initial value of an unused slot.
+pub inline extern @ifield-null() : a
+  c inline "kk_box_null()"
+  js inline "undefined"
+
+// An operation on an inline array of a constructor that does not have it.
+pub inline extern @ifield-missing() : a
+  c inline "kk_ifield_missing(kk_context())"
+  js inline "$std_core_types._ifield_missing()"
+
+pub inline extern @ifield-len( ^t : a, ^base : int, ^fld : int ) : int
+  c inline "kk_ifield_len(#1,#2,kk_context())"
+  js inline "$std_core_types._ifield_len(#1,#3)"
+
+pub inline extern @ifield-at( ^t : a, ^base : int, ^fld : int, ^i : int ) : b
+  c inline "kk_ifield_at(#1,#2,#4,kk_context())"
+  js inline "$std_core_types._ifield_at(#1,#3,#4)"
+
+pub inline extern @ifield-set( t : a, ^base : int, ^fld : int, ^i : int, x : b ) : a
+  c inline "kk_ifield_set(#1,#2,#4,#5,kk_context())"
+  js inline "$std_core_types._ifield_set(#1,#3,#4,#5)"
+
+pub inline extern @ifield-insert( t : a, ^base : int, ^fld : int, ^cap : int, ^i : int, x : b ) : a
+  c inline "kk_ifield_insert(#1,#2,#4,#5,#6,kk_context())"
+  js inline "$std_core_types._ifield_insert(#1,#3,#4,#5,#6)"
+
+pub inline extern @ifield-remove( t : a, ^base : int, ^fld : int, ^i : int ) : a
+  c inline "kk_ifield_remove(#1,#2,#4,kk_context())"
+  js inline "$std_core_types._ifield_remove(#1,#3,#4)"
+
+pub inline extern @ifield-slice( t : a, ^base : int, ^fld : int, ^lo : int, ^hi : int ) : a
+  c inline "kk_ifield_slice(#1,#2,#4,#5,kk_context())"
+  js inline "$std_core_types._ifield_slice(#1,#3,#4,#5)"
+
+// Without reference counts nothing is known to be unique, so on JavaScript `clear` leaves the value unchanged.
+pub inline extern @ifield-clear( t : a, ^base : int, ^fld : int, ^i : int ) : a
+  c inline "kk_ifield_clear(#1,#2,#4,kk_context())"
+  js inline "(#1)"

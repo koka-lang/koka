@@ -20,7 +20,7 @@ Notes:
   the same in a scope.
 ----------------------------------------------------------------------------}
 
-module Backend.C.Parc ( parcCore ) where
+module Backend.C.Parc ( parcCore, BoxForm(..), getBoxForm' ) where
 
 import Lib.Trace (trace)
 import Control.Monad
@@ -142,11 +142,9 @@ parcExpr expr
       -- On the other hand, we want to avoid an infinite recursion with
       -- the wrapping if it is not ref-counted.
       App inner@(Var tname info) args
-        -> do inner' <- if infoIsRefCounted info then parcExpr inner else return inner
-              parcBorrowApp tname args inner'
+        -> parcBorrowApp tname info inner args
       App inner@(TypeApp (Var tname info) targs) args
-        -> do inner' <- if infoIsRefCounted info then parcExpr inner else return inner
-              parcBorrowApp tname args inner'
+        -> parcBorrowApp tname info inner args
       App fn args
         -> do args' <- reverseMapM parcExpr args
               fn'   <- parcExpr fn
@@ -184,52 +182,91 @@ parcLam expr parsSet body
   = do let caps = freeLocals expr
        (body', _) <- isolateWith S.empty
                        $ withOwned S.empty
+                       -- The shapes of the enclosing matches name children that the lambda does not capture:
+                       -- a drop of a captured value specialized to them would add free variables after `caps`
+                       -- were taken, which closure conversion then captures without a dup (a double free).
+                       $ withShapes M.empty
                        $ ownedInScope (S.union caps parsSet)
                        $ parcExpr body
        dups <- foldMapM useTName caps
        pure (dups, body')
 
-parcBorrowApp :: TName -> [Expr] -> Expr -> Parc Expr
-parcBorrowApp tname args expr
+parcBorrowApp :: TName -> VarInfo -> Expr -> [Expr] -> Parc Expr
+parcBorrowApp tname info inner args
   = do bs <- getParamInfos (getName tname)
-       if Borrow `notElem` bs
-         then App expr <$> reverseMapM parcExpr args
-         else do  let argsBs = zip args (bs ++ repeat Own)
-                  (lets, drops, args') <- unzip3 <$> reverseMapM (uncurry parcBorrowArg) argsBs
-                  -- parcTrace $ "On function " ++ show (getName tname) ++ " with args " ++ show args ++ " we have: " ++ show (lets, drops, args')
-                  expr' <- case catMaybes drops of
-                             [] -> return $ App expr args'
-                             _  -> do appName <- uniqueName "brw"
-                                      let def = makeDef appName $ App expr args'
-                                      return $ makeLet [DefNonRec def] $ maybeStats drops $ Var (defTName def) InfoNone
-                  return $ makeLet (concat lets) expr'
+       let argsBs = zip args (bs ++ repeat Own)
+       (dgs, args') <- if Borrow `elem` bs
+                         then unzip <$> reverseMapM (uncurry floatBorrowArg) argsBs
+                         else return ([], args)
+       if not (null (concat dgs))
+         then -- The floated arguments are evaluated before the call, so Parc processes them as ordinary `let`s, after the call itself.
+              parcExpr $ makeLet (concat dgs) (App inner args')
+         else do inner' <- if infoIsRefCounted info then parcExpr inner else return inner
+                 (drops, args'') <- unzip <$> reverseMapM (uncurry parcCallArg) (zip args' (map snd argsBs))
+                 case catMaybes drops of
+                   [] -> return $ App inner' args''
+                   _  -> do appName <- uniqueName "brw"
+                            let def = makeDef appName $ App inner' args''
+                            return $ makeLet [DefNonRec def] $ maybeStats drops $ Var (defTName def) InfoNone
 
--- | Let-float borrowed arguments to the top so that we can drop them after the function call
--- We also let-float owned arguments so that the order of evaluation is unchanged.
--- We make the result prettier by not floating variables and owned total expressions.
-parcBorrowArg :: Expr -> ParamInfo -> Parc ([DefGroup], Maybe Expr, Expr)
-parcBorrowArg expr parInfo
+-- | When a function borrows a parameter, let-float its arguments so that a borrowed one can be dropped after the call.
+-- Owned arguments are let-floated too, so the order of evaluation is unchanged.
+-- Variables, owned total expressions, and expressions without a reference count stay in the call.
+floatBorrowArg :: Expr -> ParamInfo -> Parc ([DefGroup], Expr)
+floatBorrowArg expr parInfo
+  = do platform <- getPlatform
+       newtypes <- getNewtypes
+       floatBorrowArgX (identityBoxedVar platform newtypes expr) expr parInfo
+
+floatBorrowArgX :: Maybe (TName,VarInfo) -> Expr -> ParamInfo -> Parc ([DefGroup], Expr)
+floatBorrowArgX boxedVar expr parInfo
   = case (expr, parInfo) of
-      (_, Own)
-        | isTotal expr -> (\x -> ([], Nothing, x)) <$> parcExpr expr
-        | otherwise
-          -> do argName <- uniqueName "own"
-                expr' <- parcExpr expr
-                let def = makeDef argName expr'
-                return ([DefNonRec def], Nothing, Var (defTName def) InfoNone)
-      (Var tname info, Borrow)
-        -> if infoIsRefCounted info
-            then (\d -> ([], d, expr)) <$> useTNameBorrowed tname
-            else return ([], Nothing, expr)
+      (Var _ _, _)
+        -> return ([], expr)
+      (_, Borrow) | Just _ <- boxedVar
+        -> return ([], expr)
+      (_, Own) | isTotal expr
+        -> return ([], expr)
       (_, Borrow)
-        -> do expr' <- parcExpr expr
-              notRefCounted <- exprIsNotRefcounted expr   -- for example, small integer literals
-              if (notRefCounted)
-                then return ([], Nothing, expr')
-                else do argName <- uniqueName "brw"
-                        let def = makeDef argName expr'
-                        drop <- extendOwned (S.singleton (defTName def)) $ genDrop (defTName def)
-                        return ([DefNonRec def], drop, Var (defTName def) InfoNone)
+        -> do notRefCounted <- exprIsNotRefcounted expr   -- for example, small integer literals
+              if notRefCounted then return ([], expr) else float "brw"
+      _ -> float "own"
+  where
+    float prefix
+      = do name <- uniqueName prefix
+           let def = makeDef name expr
+           return ([DefNonRec def], Var (defTName def) InfoNone)
+
+-- | An argument left in the call; a borrowed variable that is not used after the call is dropped after it.
+parcCallArg :: Expr -> ParamInfo -> Parc (Maybe Expr, Expr)
+parcCallArg expr parInfo
+  = do platform <- getPlatform
+       newtypes <- getNewtypes
+       parcCallArgX (identityBoxedVar platform newtypes expr) expr parInfo
+
+parcCallArgX :: Maybe (TName,VarInfo) -> Expr -> ParamInfo -> Parc (Maybe Expr, Expr)
+parcCallArgX boxedVar expr parInfo
+  = case (expr, parInfo) of
+      (Var tname info, Borrow) | infoIsRefCounted info
+        -> do drop <- useTNameBorrowed tname
+              return (drop, expr)
+      (Var _ _, Borrow)
+        -> return (Nothing, expr)
+      (_, Borrow) | Just (tname,info) <- boxedVar, infoIsRefCounted info
+        -> do drop <- useTNameBorrowed tname
+              return (drop, expr)
+      _ -> do expr' <- parcExpr expr
+              return (Nothing, expr')
+
+-- | A variable whose boxed form is the value itself (`int` or a regular datatype), so boxing it allocates nothing:
+-- its box is passed borrowed just as the variable is, with no dup before the call and no drop of the box after it.
+identityBoxedVar :: Platform -> Newtypes -> Expr -> Maybe (TName,VarInfo)
+identityBoxedVar platform newtypes expr
+  = case expr of
+      App (Var btname _) [Var tname info]
+        | getName btname == nameBox && isBoxIdentity (getBoxForm' platform newtypes (typeOf tname))
+        -> Just (tname,info)
+      _ -> Nothing
 
 varNames :: [Expr] -> [TName]
 varNames (Var tn _:exprs) = tn:varNames exprs
@@ -367,20 +404,19 @@ specializeDrop shapes dups v    -- dups are descendents of v
 
             noSpecialize y   = do xDrop <- genDrop y
                                   return $ xShared ++ [xDrop]
-        if isValue && all (\child -> S.member child dups) (S.toList (childrenOf shapes v))
-            -- Try to optimize a dropped value type where all fields are dup'd and where
-            -- the fields are not boxed in a special way (all BoxIdentity).
-            -- this optimization is important for TRMC for the `ctail` value type.
-          then -- trace ("drop spec value: " ++ show v ++ ", children: " ++ show (mchildrenOf v) ++ ", dups: " ++ show (dups) ++ ", tp: " ++ show tp) $
-               do mftps <- getFieldTypes tp (conNameOf shapes v)
+        let isMatched = case M.lookup v shapes of   -- matched against a constructor: its children are all its fields (possibly none)
+                          Just (ShapeInfo (Just _) (Just _) _) -> True
+                          _                                    -> False
+        if isValue && isMatched
+            -- A value type has no memory of its own: dropping it drops its fields,
+            -- and a matched value names every field as a child.
+            -- So its drop is the drop of its children, where each dup'd child cancels against its own drop,
+            -- which saves a dup per used field and the out-of-line drop of the value.
+            -- This is important for TRMC for the `ctail` value type, and for value types returned from functions.
+          then do mftps <- getFieldTypes tp (conNameOf shapes v)
                   case mftps of
-                    Nothing   -> noSpecialize v
-                    Just ftps -> do bforms <- mapM getBoxForm ftps
-                                    if (all isBoxIdentityOrUnknown bforms)
-                                      then -- trace ("** all box identity: " ++ showTName (v) ++ ": " ++ show (bforms,map pretty ftps)) $
-                                           return []
-                                      else -- trace ("** no identity: " ++ showTName (v) ++ ": " ++ show (bforms,map pretty ftps)) $
-                                           noSpecialize v
+                    Nothing -> noSpecialize v
+                    Just _  -> return xUnique
 
           {- else if isBoxType tp
             -- elide drop/dups on boxed types whose elements are not heap allocated
@@ -476,8 +512,10 @@ inferShapes scrutineeNames pats
       = case pat of
           PatCon{patConPatterns,patConName,patConRepr,patConInfo}
             -> let scan = conReprScanCount patConRepr
-                   shape = ShapeInfo (Just (tnamesFromList (map patName patConPatterns)))
-                                     (Just (patConRepr,getName patConName)) (Just scan)
+                   -- the slots of an inline array may be null, which only the runtime's generic drop of a block skips,
+                   -- so the children of such a constructor are not dropped one by one
+                   children = if null (conInfoArrays patConInfo) then Just (tnamesFromList (map patName patConPatterns)) else Nothing
+                   shape = ShapeInfo children (Just (patConRepr,getName patConName)) (Just scan)
                    childMap  = M.unionsWith noDup $ map shapesChild patConPatterns
                 in M.insert parent shape childMap
           PatVar{patName,patPattern}
@@ -909,6 +947,10 @@ extendShapes extend
 
 getShapeMap :: Parc ShapeMap
 getShapeMap = shapeMap <$> getEnv
+
+withShapes :: ShapeMap -> Parc a -> Parc a
+withShapes shapes
+  = withEnv (\e -> e{ shapeMap = shapes })
 
 getShapeInfo :: TName -> Parc ShapeInfo
 getShapeInfo tname

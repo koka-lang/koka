@@ -97,6 +97,11 @@ coreOptimize flags newtypes gamma inlines coreProgram
              simplifyDupN
              -- lifting remaining recursive functions to top level (must be after specialize as that can generate local recursive definitions)
              liftFunctions penv
+             -- a specialized function now calls the known function it was given, which can be inlined
+             when (optInlineMax flags > 0) $
+               do let inlinesX = inlinesFilter (\name -> nameModule nameCoreHnd /= nameModule name) inlines
+                  inlineDefs penv (optInlineMax flags) inlinesX
+                  simplifyDupN
 
         -- simplify once more
         simplifyDupN
@@ -179,3 +184,4 @@ coreLowerUnsafe flags uniq core
 
         defs <- Core.getCoreDefs
         return (uniquefy core{ Core.coreProgDefs = defs })
+

@@ -275,7 +275,7 @@ prettyDataInfo env0 showBody publicOnly info@(DataInfo datakind name kind args c
         else empty))
 
 prettyConInfo env0 publicOnly (ConInfo conName ntname foralls exists fields scheme sort range paramRanges paramVis singleton
-                                      orderedFields vrepr isLazy tag vis doc)
+                                      orderedFields vrepr isLazy tag vis doc arrays)
   = if (publicOnly && isPrivate vis) then empty else
     (prettyComment env0 doc $
       (if publicOnly then empty else ppVis env0 vis) <.>
@@ -288,7 +288,9 @@ prettyConInfo env0 publicOnly (ConInfo conName ntname foralls exists fields sche
       (if null fields
         then empty
         else parens (commaSep (map (ppField env) (zip paramVis fields)))) <.>
-      (text (show vrepr))
+      (text (show vrepr)) <.>
+      (if null arrays then empty
+        else text "[" <.> commaSep [ppName env name <+> pretty lenIdx <+> pretty cap | (name,lenIdx,cap) <- arrays] <.> text "]")
       <+> text ":" <+> ppType env scheme
       <+> text "=" <+> pretty tag <.> semi)
   where

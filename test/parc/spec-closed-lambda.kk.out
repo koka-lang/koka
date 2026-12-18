@@ -224,13 +224,7 @@ fun @lift-xxx : (@uniq-uniq-xs@xxx : list<(int, int)>, @uniq-uniq-lo@xxx : (int,
  -> val @match-x18 : bool
  = std/core/order/(!=)((match (@uniq-uniq-x@xxx) {
  (@skip std/core/types/Tuple2(((@skip std/core/types/@Box((@uniq-x1@10159: int)) : @box ) as @box-xxx: @box), ((@skip std/core/types/@Box((@uniq-y1@10160: int)) : @box ) as @box-xxx: @box)) : (int, int) )
- -> val _ : int
- = std/core/types/@dup(@uniq-x1@10159);
- val _ : int
- = std/core/types/@dup(@uniq-y1@10160);
- val _ : ()
- = std/core/types/@drop(@uniq-uniq-x@xxx);
- (match (@uniq-uniq-hi@xxx) {
+ -> (match (@uniq-uniq-hi@xxx) {
  (@skip std/core/types/Tuple2(((@skip std/core/types/@Box((@uniq-x2@10162: int)) : @box ) as @box-xxx: @box), ((@skip std/core/types/@Box((@uniq-y2@10163: int)) : @box ) as @box-xxx: @box)) : (int, int) )
  -> val _ : int
  = std/core/types/@dup(@uniq-x2@10162);

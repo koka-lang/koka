@@ -239,13 +239,14 @@ conDecl tname foralls sort env
        (env1,existss) <- typeParams env
        (env2,params)  <- parameters env1
        vrepr <- parseValueRepr
+       arrays <- option [] parseArrayFields
        tp    <- typeAnnot env2
        keyword "="
        (tag,_) <- integer
        let params2 = [(if nameIsNil name then newFieldName i else name, tp) | ((name,tp),i) <- zip params [1..]]
            orderedFields = []  -- no need to reconstruct as it is only used during codegen?
        let con = (ConInfo (qualify (modName env) name) tname foralls existss params2 tp sort range (map (const range) params2) (map (const Public) params2) False
-                             orderedFields vrepr mbLazy (fromInteger tag) vis doc)
+                             orderedFields vrepr mbLazy (fromInteger tag) vis doc arrays)
        -- trace (show con ++ ": " ++ show params2) $
        return con
 
@@ -280,6 +281,17 @@ parseDataEffect
        return (DataEffect named lin)
     <|>
        return DataNoEffect
+
+-- The inline array fields of a constructor: `[name lenIdx cap, ...]`.
+parseArrayFields :: LexParser [(Name,Int,Int)]
+parseArrayFields
+  = do special "["
+       arrays <- sepBy1 (do (name,_) <- identifier
+                            (lenIdx,_) <- integer
+                            (cap,_) <- integer
+                            return (name, fromInteger lenIdx, fromInteger cap)) comma
+       special "]"
+       return arrays
 
 parseValueRepr :: LexParser ValueRepr
 parseValueRepr
