@@ -243,7 +243,6 @@ isHandlerFree expr
                      and [isHandlerFree test && isHandlerFree e | Branch _ guards <- branches, Guard test e <- guards]
       Con{} -> True
       Lit{} -> True
-      _     -> False
 
 handlerFreeFunType :: Type -> Maybe Bool
 handlerFreeFunType tp

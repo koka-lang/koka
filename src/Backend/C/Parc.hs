@@ -155,17 +155,21 @@ parcExpr expr
         -> return expr
       Let [] body
         -> parcExpr body
+      Let (DefNonRec def:dgs) body | Just (owner,_) <- borrowedRead (defExpr def)
+        -> do ownerBorrowed <- isBorrowed owner
+              if not ownerBorrowed
+                then parcLet def dgs body
+                else do -- the name is borrowed in its scope: no drop at its end, and a dup at each owned use
+                        body1 <- scoped (S.singleton (defTName def)) $ parcExpr (Let dgs body)
+                        -- the read itself goes through with the primitive's own parameter info (`^t`), which borrows the owner
+                        -- (which can wrap the read to drop an index after it)
+                        expr1 <- parcExpr (defExpr def)
+                        read  <- case swapBorrowedRead expr1 of
+                                   (read,1) -> return read
+                                   _        -> failure ("Backend.C.Parc.parcExpr: expecting one inline array read in: " ++ show expr1)
+                        return $ makeLet [DefNonRec def{defExpr = read}] body1
       Let (DefNonRec def:dgs) body
-        -> do def1  <- -- check if we need to name a result in case it will be dropped
-                       do mbDrop <- if (nameIsNil (defName def)) then genDrop (defTName def) else return Nothing
-                          case mbDrop of
-                            Just _ -- | nameIsNil (defName def)
-                              -> do name <- uniqueName "res" -- name the result
-                                    return def{defName = name}
-                            _ -> return def
-              body1 <- ownedInScope (S.singleton $ defTName def1) $ parcExpr (Let dgs body)
-              def2  <- parcDef False def1
-              return $ makeLet [DefNonRec def2] body1
+        -> parcLet def dgs body
       Let (DefRec _ : _) _
         -> failure "Backend.C.Parc.parcExpr: Recursive definition in let"
       Case vars brs | caseIsNormalized vars brs
@@ -173,6 +177,84 @@ parcExpr expr
       Case _ _
         -> do nexpr <- normalizeCase expr
               parcExpr nexpr
+
+parcLet :: Def -> [DefGroup] -> Expr -> Parc Expr
+parcLet def dgs body
+  = do def1  <- -- check if we need to name a result in case it will be dropped
+                do mbDrop <- if (nameIsNil (defName def)) then genDrop (defTName def) else return Nothing
+                   case mbDrop of
+                     Just _ -- | nameIsNil (defName def)
+                       -> do name <- uniqueName "res" -- name the result
+                             return def{defName = name}
+                     _ -> return def
+       body1 <- ownedInScope (S.singleton $ defTName def1) $ parcExpr (Let dgs body)
+       def2  <- parcDef False def1
+       return $ makeLet [DefNonRec def2] body1
+
+-- | The expression with each inline array read replaced by its borrowed read, and the number of reads replaced.
+swapBorrowedRead :: Expr -> (Expr,Int)
+swapBorrowedRead expr
+  = case expr of
+      App f args | Just (_,read) <- borrowedRead expr, isRead f -> (read,1)
+      -- the unbox of a borrowed read must not consume its box
+      App f [arg] | Just f' <- unboxBorrowed f, (arg',1) <- swapBorrowedRead arg
+                 -> (App f' [arg'], 1)
+      App f args -> let (f',n)   = swapBorrowedRead f
+                        (args',ns) = unzip (map swapBorrowedRead args)
+                    in (App f' args', n + sum ns)
+      TypeApp e targs -> let (e',n) = swapBorrowedRead e in (TypeApp e' targs, n)
+      Let dgs body -> let (dgs',ns) = unzip (map swapDefGroup dgs)
+                          (body',n) = swapBorrowedRead body
+                      in (Let dgs' body', n + sum ns)
+      _ -> (expr,0)
+  where
+    isRead f = case f of
+                 TypeApp (Var tname _) _ -> getName tname `elem` [nameIFieldAtUnsafe,nameIFieldAtUnsafe32]
+                 Var tname _             -> getName tname `elem` [nameIFieldAtUnsafe,nameIFieldAtUnsafe32]
+                 _ -> False
+    swapDefGroup (DefNonRec d) = let (e,n) = swapBorrowedRead (defExpr d) in (DefNonRec d{defExpr = e}, n)
+    swapDefGroup dg            = (dg,0)
+    unboxBorrowed f = case f of
+                        TypeApp (Var tname info) targs | getName tname == nameUnbox -> Just (TypeApp (Var (TName nameUnboxBorrowed (typeOf tname)) info) targs)
+                        Var tname info | getName tname == nameUnbox                 -> Just (Var (TName nameUnboxBorrowed (typeOf tname)) info)
+                        _ -> Nothing
+
+-- | A read of an inline array slot, `@ifield-at-unsafe(32)(owner, ..)`, possibly unboxed: its owner, and the read without a reference of its own.
+-- Bound to a name while the owner is borrowed, the read is borrowed from the owner as a pattern-bound field of a borrowed value is:
+-- the owner outlives the name, since nothing drops a borrowed value in its scope, and an update consumes a dup of it, so the slot keeps its value.
+-- An unboxed read unboxes borrowed (`swapBorrowedRead`).
+borrowedRead :: Expr -> Maybe (TName,Expr)
+borrowedRead expr
+  = case expr of
+      App unbox [arg] | isExternNamed nameUnbox unbox
+        -> borrowedRead arg
+      App (TypeApp (Var tname _) targs) args@(arg0 : _)
+        -> do v <- borrowVar tname
+              owner <- ownerOf arg0
+              return (owner, App (TypeApp v targs) args)
+      App (Var tname _) args@(arg0 : _)
+        -> do v <- borrowVar tname
+              owner <- ownerOf arg0
+              return (owner, App v args)
+      _ -> Nothing
+  where
+    -- the owner is passed boxed, which for a reference type (the only kind that holds an inline array) is the value itself
+    ownerOf arg
+      = case arg of
+          Var owner _ -> Just owner
+          App box [Var owner _] | isExternNamed nameBox box -> Just owner
+          _ -> Nothing
+    isExternNamed name e
+      = case e of
+          TypeApp (Var tname _) _ -> getName tname == name
+          Var tname _             -> getName tname == name
+          _                       -> False
+    borrowVar tname
+      | getName tname == nameIFieldAtUnsafe
+      = Just (Var (TName nameIFieldAtBorrow (typeOf tname)) (InfoExternal "kk_ifield_fields(#1,kk_context())[kk_ifield_base(#2) + 1 + (kk_ssize_t)kk_smallint_from_integer(#4)]"))
+      | getName tname == nameIFieldAtUnsafe32
+      = Just (Var (TName nameIFieldAtBorrow32 (typeOf tname)) (InfoExternal "kk_ifield_fields(#1,kk_context())[kk_ifield_base(#2) + 1 + #4]"))
+      | otherwise = Nothing
 
 -- todo: this is a whole second pass. is there any way around this?
 -- maybe we should track a borrowed set and presume owned, instead

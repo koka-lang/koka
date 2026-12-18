@@ -2187,6 +2187,13 @@ genExprExternal tname format [argDoc] | getName tname == nameBox || getName tnam
         call  = if (isBox) then genBoxCall tp argDoc else genUnboxCallOwned tp argDoc
     in return ([], call)
 
+-- a borrowed read of an inline array slot (see `Backend.C.Parc.swapBorrowedRead`) unboxes borrowed, as a matched field does
+genExprExternal tname format [argDoc] | getName tname == nameUnboxBorrowed
+  = let tp = case typeOf tname of
+               TFun [_] _ toTp -> toTp
+               _ -> failure ("Backend.C.genExprExternal.unbox-borrowed: expecting function type: " ++ show tname)
+    in return ([], genUnboxCallBorrowed tp argDoc)
+
 
 -- special case dropn
 genExprExternal tname format [argDoc,scanDoc] | getName tname == nameDrop
