@@ -1373,7 +1373,7 @@ inferLam topLevel propagated expect bindersL body0 rng
                                            inf
                                 else inf
 
-        (tp,eff1,core) <- traceIndent $ withScope $
+        (tp0,eff1,core0) <- traceIndent $ withScope $
                           extendInfGamma infgamma  $
                           extendInfGamma [(nameReturn,createNameInfoX Public nameReturn localDepth DefVal (getRange body) returnTp "")] $
                           niceEta $
@@ -1384,7 +1384,12 @@ inferLam topLevel propagated expect bindersL body0 rng
         -- spropEff <- subst propEff
         -- seff1    <- subst eff1
         -- traceDoc $ \env -> text " inferExpr.Lam: propagated effect" <+> ppProp env spropEff <+> text ", body effect:" <+> ppType env seff1 <+> text ", unsubst " <+> ppType env eff1
-        inferUnify (checkReturnResult rng) (getRange body) returnTp tp
+        -- a polymorphic result type is checked like an annotation: the body may be more general
+        (tp,core) <- if isRho returnTp
+                       then do inferUnify (checkReturnResult rng) (getRange body) returnTp tp0
+                               return (tp0,core0)
+                       else do (stp,coreSub) <- inferSubsume (checkReturnResult rng) (getRange body) returnTp tp0
+                               return (stp,coreSub core0)
         inferUnify (Infer rng) (getRange body) eff eff1
 
         -- traceDoc $ \env -> text " inferExpr.Lam: body tp:" <+> ppType env tp
