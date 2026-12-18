@@ -312,20 +312,23 @@ static kk_bigint_t* bigint_push(kk_bigint_t* x, kk_digit_t d, kk_context_t* ctx)
   Conversion from numbers
 ----------------------------------------------------------------------*/
 
-// Bigint to integer. Possibly converting to a small int.
+// Bigint to integer, as a small int whenever the value fits one.
+// Every value in the small range must be a small int: the comparisons in `integer.h` treat a small int and a bigint as different values without looking further.
+// A value in the small range can take more than one digit (with base 10^18 above 10^18, with base 10^9 above 10^9), so a single-digit test is not enough.
 static kk_integer_t integer_bigint(kk_bigint_t* x, kk_context_t* ctx) {
-  if (x->count==0) {
-    return kk_integer_zero;
+  const uint64_t max_magnitude = (uint64_t)KK_SMALLINT_MAX + (x->is_neg ? 1 : 0);
+  // Above this, appending one more digit leaves the small range; at or below it, the result still fits a `uint64_t`.
+  const uint64_t max_before_next_digit = ((uint64_t)KK_SMALLINT_MAX + 1) / (uint64_t)BASE;
+  // Read digits from the most significant end, stopping once the magnitude is out of range: for a large bigint that happens within its first few digits.
+  uint64_t magnitude = 0;
+  kk_ssize_t digits_left = x->count;
+  while (digits_left > 0 && magnitude <= max_before_next_digit) {
+    digits_left--;
+    magnitude = magnitude*(uint64_t)BASE + (uint64_t)x->digits[digits_left];
   }
-  else if (x->count==1
-#if (DIGIT_BITS >= KK_SMALLINT_BITS-2)
-    && x->digits[0] <= KK_SMALLINT_MAX
-#endif
-  ) {
-
-    // make it a small int
-    kk_intf_t i = (kk_intf_t)(x->digits[0]);
-    if (x->is_neg) i = -i;
+  const bool fits_small = (digits_left == 0 && magnitude <= max_magnitude);
+  if (fits_small) {
+    const kk_intf_t i = (x->is_neg ? (kk_intf_t)(0 - magnitude) : (kk_intf_t)magnitude);
     drop_bigint(x,ctx);
     return kk_integer_from_small(i);
   }
@@ -1348,24 +1351,25 @@ kk_integer_t kk_integer_cdiv_cmod_generic(kk_integer_t x, kk_integer_t y, kk_int
     }
     // fall through to full division
   }
+  // From here `bx` and `by` own `x` and `y`; a small int was converted into a fresh bigint, so release `bx` and `by`, never `x` and `y`.
   kk_bigint_t* bx = kk_integer_to_bigint(x, ctx);
   kk_bigint_t* by = kk_integer_to_bigint(y, ctx);
   int cmp = bigint_compare_abs_(bx, by);
   if (cmp < 0) {
     if (mod) {
-      *mod = x;
+      *mod = integer_bigint(bx, ctx);
     }
     else {
-      kk_integer_drop(x, ctx);
+      drop_bigint(bx, ctx);
     }
-    kk_integer_drop(y, ctx);
+    drop_bigint(by, ctx);
     return kk_integer_zero;
   }
   if (cmp==0) {
     if (mod) *mod = kk_integer_zero;
     kk_intf_t i = (bigint_is_neg_(bx) == bigint_is_neg_(by) ? 1 : -1);
-    kk_integer_drop(x, ctx);
-    kk_integer_drop(y, ctx);
+    drop_bigint(bx, ctx);
+    drop_bigint(by, ctx);
     return kk_integer_from_small(i);
   }
   bool qneg = (bigint_is_neg_(bx) != bigint_is_neg_(by));
