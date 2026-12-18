@@ -89,6 +89,20 @@ pub fun @index( ^v : vector<a>, ^index : int ) : exn a
   val idx = index.ssize_t()
   if idx < v.lengthz then unsafe-idx(v,idx) else throw("index out of bounds",ExnRange)
 
+// Return the element at position `index` of the inline array `v`.
+// Raise an out of bounds exception if `index < 0`  or `index >= v.len`.
+pub inline fun inline-array/@index( ^v : inline-array<o,a>, ^index : int ) : exn a
+  match v
+    InlineArray(owner, base, fld) ->
+      if index >= 0 && index < @ifield-len(owner, base, fld) then @ifield-at-unsafe(owner, base, fld, index)
+      else throw("index out of bounds", ExnRange)
+
+// Return the element at position `index` of the inline array `v`, or `Nothing` if out of bounds.
+pub inline fun inline-array/at( ^v : inline-array<o,a>, ^index : int ) : maybe<a>
+  match v
+    InlineArray(owner, base, fld) ->
+      if index >= 0 && index < @ifield-len(owner, base, fld) then Just(@ifield-at-unsafe(owner, base, fld, index)) else Nothing
+
 // Return the element at position `index` in vector `v`, or `Nothing` if out of bounds
 pub fun at( ^v : vector<a>, ^index : int ) : maybe<a>
   val idx = index.ssize_t

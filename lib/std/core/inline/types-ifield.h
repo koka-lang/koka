@@ -84,6 +84,13 @@ static inline kk_integer_t kk_ifield_len(kk_box_t t, kk_integer_t base, kk_conte
   return n;
 }
 
+// Reads slot `i`, which the caller has checked is below the length; a constructor without the array has length 0, so it is never read.
+static inline kk_box_t kk_ifield_at_unsafe(kk_box_t t, kk_integer_t base, kk_integer_t i, kk_context_t* ctx) {
+  kk_ssize_t b = kk_ifield_base(base);
+  if (b < 0) { b = -b - 1; }
+  return kk_box_dup(kk_ifield_fields(t, ctx)[b + 1 + (kk_ssize_t)kk_smallint_from_integer(i)], ctx);
+}
+
 static inline kk_box_t kk_ifield_at(kk_box_t t, kk_integer_t base, kk_integer_t i, kk_context_t* ctx) {
   kk_box_t* f = kk_ifield_fields(t, ctx);
   kk_ssize_t b = kk_ifield_read_base(t, base, ctx);

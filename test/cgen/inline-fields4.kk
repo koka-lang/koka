@@ -1,4 +1,4 @@
-// Inline array patterns (`[p1,...,pn]`, `[p1,...,pn,..]`) and the view syntax `t.g[i]` / `t.g.len`.
+// Inline array patterns (`[p1,...,pn]`, `[p1,...,pn,..]`) and the view syntax `t.g[i]` (raises on a bad index), `t.g.at(i)`, `t.g.at-unsafe(i)` and `t.g.len`.
 type tree
   Leaf(v : int)
   Node(tag : string, kids : tree[3], w : int)
@@ -31,13 +31,13 @@ fun any-node(t : tree) : bool
 fun sum-kids(t : tree) : int
   var s := 0
   for(0, t.kids.len - 1) fn(i)
-    s := s + leafv(t.kids[i])
+    s := s + leafv(t.kids.at-unsafe(i))
   s
 
 fun sum-xs(b : bag) : int
   var s := 0
   for(0, b.xs.len - 1) fn(i)
-    s := s + b.xs[i]
+    s := s + b.xs.at-unsafe(i)
   s
 
 fun firsts(xs : list<int>) : string
@@ -45,6 +45,12 @@ fun firsts(xs : list<int>) : string
     [a, b, ..] -> "two+ " ++ a.show ++ b.show
     [a]        -> "one " ++ a.show
     _          -> "none"
+
+fun checked(t : tree, i : int) : string
+  val r = try { leafv(t.kids[i]) }
+  match r
+    Ok(v) -> v.show
+    Error(e) -> e.message
 
 pub fun main()
   val n0 = Node("n", w = 5)
@@ -60,3 +66,5 @@ pub fun main()
   println(n.kids.len.show ++ " " ++ leafv(n.kids[1]).show ++ " " ++ sum-kids(n).show)
   println(sum-xs(Small().xs-push(1).xs-push(2)).show ++ " " ++ sum-xs(Big(more = 0).xs-push(5)).show)
   println(firsts([1,2,3]) ++ " | " ++ firsts([4]) ++ " | " ++ firsts([]))
+  println(checked(n, 2) ++ " | " ++ checked(n, 3) ++ " | " ++ checked(n, -1) ++ " | " ++ checked(Leaf(1), 0))
+  println(n.kids.at(0).map(leafv).show ++ " " ++ n.kids.at(3).map(leafv).show ++ " " ++ Leaf(1).kids.at(0).map(leafv).show)

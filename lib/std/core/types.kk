@@ -588,6 +588,11 @@ pub inline extern @ifield-at( ^t : a, ^base : int, ^fld : int, ^i : int ) : b
   c inline "kk_ifield_at(#1,#2,#4,kk_context())"
   js inline "$std_core_types._ifield_at(#1,#3,#4)"
 
+// Reads slot `i` without checking it: the caller has checked `0 <= i < len`.
+pub inline extern @ifield-at-unsafe( ^t : a, ^base : int, ^fld : int, ^i : int ) : b
+  c inline "kk_ifield_at_unsafe(#1,#2,#4,kk_context())"
+  js inline "$std_core_types._ifield_at_unsafe(#1,#3,#4)"
+
 pub inline extern @ifield-set( t : a, ^base : int, ^fld : int, ^i : int, x : b ) : a
   c inline "kk_ifield_set(#1,#2,#4,#5,kk_context())"
   js inline "$std_core_types._ifield_set(#1,#3,#4,#5)"
@@ -610,14 +615,15 @@ pub inline extern @ifield-clear( t : a, ^base : int, ^fld : int, ^i : int ) : a
   js inline "(#1)"
 
 // A view of an inline array: the value that has it, and where the array is in it (`base` for C, `fld` for JavaScript).
-// For an inline array `g` of a value `t`, `t.g` is its view, so `t.g[i]` reads an element and `t.g.len` is the length.
+// For an inline array `g` of a value `t`, `t.g` is its view, so `t.g[i]` reads an element and `t.g.len` is the length
+// (`@index` and `at` are in `std/core/vector`, as they raise `exn`).
 // The view functions are inlined and match the view once, so `t.g[i]` simplifies to a read of the slot of `t`.
 pub value struct inline-array<o,a>( owner : o, base : int, fld : int )
 
-// The element at index `i`; an index out of range is a fatal error.
-pub inline fun inline-array/@index( ^v : inline-array<o,a>, ^i : int ) : a
+// The element at index `i` without a bounds check: the caller must have checked `0 <= i < v.len`.
+pub inline fun inline-array/at-unsafe( ^v : inline-array<o,a>, ^i : int ) : a
   match v
-    InlineArray(owner, base, fld) -> @ifield-at(owner, base, fld, i)
+    InlineArray(owner, base, fld) -> @ifield-at-unsafe(owner, base, fld, i)
 
 // The number of elements.
 pub inline fun inline-array/len( ^v : inline-array<o,a> ) : int
