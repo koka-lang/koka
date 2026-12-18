@@ -14,7 +14,7 @@ module Type.Type (-- * Types
                   , Flavour(..)
                   , DataInfo(..), DataKind(..), ConInfo(..), SynInfo(..)
                   , dataInfoIsOpen, dataInfoIsExtend, dataInfoIsLiteral
-                  , conInfoSize, conInfoScanCount
+                  , conInfoSize, conInfoScanCount, conSourceGroups, conArrayBase, conArrayViewName, typeInlineArray
                   , conInfoIsLazy, dataInfoIsLazy, conInfoLazyFip, lazyName
                   , eqType, eqTypes, elemType
                   -- Predicates
@@ -497,6 +497,38 @@ splitFunType tp
 {--------------------------------------------------------------------------
   Primitive types
 --------------------------------------------------------------------------}
+
+-- | The view `inline-array<t,e>` of an inline array of elements `e` in a value of type `t`.
+typeInlineArray :: Type -> Type -> Type
+typeInlineArray ownerTp elemTp
+  = TApp (TCon (TypeCon nameTpInlineArray (kindFun kindStar (kindFun kindStar kindStar)))) [ownerTp, elemTp]
+
+-- | Groups the stored parameters of a constructor (or anything given per stored parameter, in order) into its parameters as written:
+-- `Left x` for an ordinary field, and `Right (name, xs)` for an inline array, whose stored fields `xs` are its length and its slots.
+conSourceGroups :: ConInfo -> [a] -> [Either a (Name,[a])]
+conSourceGroups con xs
+  = go 0 xs
+  where
+    go k ys = case [(n,cap) | (n,lenIdx,cap) <- conInfoArrays con, lenIdx == k] of
+                ((n,cap):_) -> let (as,rest) = splitAt (cap+1) ys in Right (n,as) : go (k+cap+1) rest
+                []          -> case ys of
+                                 (y:rest) -> Left y : go (k+1) rest
+                                 []       -> []
+
+-- | The scan index of an inline array's length field (`(name, index of the length field, capacity)` of `conInfoArrays`),
+-- if its length and slots are consecutive scan fields of the constructor's layout, as the inline array primitives require.
+conArrayBase :: ConInfo -> (Name,Int,Int) -> Maybe Int
+conArrayBase con (_,lenIdx,cap)
+  = let fieldNames = map fst (take (cap+1) (drop lenIdx (conInfoParams con)))
+        ordered    = map fst (conInfoOrderedParams con)
+        base       = length (takeWhile (/= head fieldNames) ordered)
+    in if (take (cap+1) (drop base ordered) == fieldNames && base + cap + 1 <= conInfoScanCount con)
+        then Just base else Nothing
+
+-- | The hidden function, generated with the type, that gives the view of the inline array `aname` of a value built by `con`.
+conArrayViewName :: ConInfo -> Name -> Name
+conArrayViewName con aname
+  = makeHiddenName ("view-" ++ nameLocal aname) (conInfoName con)
 
 -- | Type of integers (@Int@)
 typeInt :: Tau

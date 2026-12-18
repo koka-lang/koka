@@ -842,7 +842,8 @@ makeUserCon con foralls resTp exists pars0 mbLazyExpr nameRng rng vis doc
     , if (any (isJust . binderExpr . snd) pars || not (null arrays)) then [creator] else []
     )
   where
-    (pars,arrays) = expandArrayFields pars0
+    pars   = [(vis,par) | (vis,par,_) <- pars0]
+    arrays = [(binderName par, i, n) | (i,(_,par,Just n)) <- zip [0..] pars0]
     conParams
       = [(vis,par{ binderExpr = Nothing }) | (vis,par) <- pars]
     creator
@@ -850,16 +851,15 @@ makeUserCon con foralls resTp exists pars0 mbLazyExpr nameRng rng vis doc
             def  = Def binder rng vis (defFun []) InlineAlways doc
             binder    = ValueBinder name () body nameRng nameRng
             body      = Ann (Lam lparams (App (Var con False nameRng) arguments rng) True rng) tpFull rng
-            -- the fields of an inline array are not parameters: the array starts empty, with its length and slots given directly,
-            -- so a null slot is never a value of the element type outside its constructor
-            arrayPart i = or [i >= lenIdx && i <= lenIdx + cap | (_,lenIdx,cap) <- arrays]
-            params    = [par{ binderType = (if (isJust (binderExpr par)) then makeOptional (binderType par) else binderType par) }  | (i,(_,par)) <- zip [0..] pars, not (arrayPart i)]
+            -- an inline array is not a parameter: the array starts empty, so the stored constructor gets its length and null slots directly
+            -- (a null slot is never a value of the element type outside its constructor)
+            arrayCap i = lookup i [(srcIdx,cap) | (_,srcIdx,cap) <- arrays]
+            params    = [par{ binderType = (if (isJust (binderExpr par)) then makeOptional (binderType par) else binderType par) }  | (i,(_,par)) <- zip [0..] pars, arrayCap i == Nothing]
             lparams   = [par{ binderType = Nothing} | par <- params]
-            arguments = [(Nothing, if arrayPart i then (case binderExpr par of
-                                                          Just e  -> e
-                                                          Nothing -> Var (binderName par) False (binderNameRange par))
-                                                  else Var (binderName par) False (binderNameRange par))
-                        | (i,(_,par)) <- zip [0..] pars]
+            arguments = concat [case arrayCap i of
+                                  Just cap -> [(Nothing,e) | e <- emptyArrayFields cap (binderRange par)]
+                                  Nothing  -> [(Nothing,Var (binderName par) False (binderNameRange par))]
+                               | (i,(_,par)) <- zip [0..] pars]
             tpParams  = [(binderName par, binderType par) | par <- params]
             tpFull    = quantify QForall foralls (TpFun tpParams (makeTpTotal nameRng) resTp rng)
             makeOptional tp = TpApp (TpCon nameTpOptional (getRange tp)) [tp] (getRange tp)
@@ -868,22 +868,10 @@ makeUserCon con foralls resTp exists pars0 mbLazyExpr nameRng rng vis doc
     isJust (Just{}) = True
     isJust _        = False
 
--- An inline array field `g : t[n]` is stored as `n+1` ordinary fields: its length (an `int`, initially 0) followed by `n` slots of type `t`.
--- The slots are initially null boxes, so the constructor's creator function can build a value whose arrays are empty.
--- The fields get the positional names `newFieldName i` (1-based), the names an unnamed field gets, so they have no accessors and an interface prints them unnamed.
-expandArrayFields :: [(Visibility,ValueBinder UserType (Maybe UserExpr),Maybe Int)] -> ([(Visibility,ValueBinder UserType (Maybe UserExpr))],[(Name,Int,Int)])
-expandArrayFields pars
-  = expand 0 pars
-  where
-    expand i [] = ([],[])
-    expand i ((vis,par,Nothing):rest)
-      = let (fields,arrays) = expand (i+1) rest in ((vis,par):fields, arrays)
-    expand i ((vis,par,Just n):rest)
-      = let r        = binderRange par
-            lenField = par{ binderName = newFieldName (i+1), binderType = TpCon nameTpInt r, binderExpr = Just (Lit (LitInt 0 r)) }
-            slot j   = par{ binderName = newFieldName (i+2+j), binderExpr = Just (App (Var nameIFieldNull False r) [] r) }
-            (fields,arrays) = expand (i+1+n) rest
-        in ((vis,lenField) : [(vis,slot j) | j <- [0..n-1]] ++ fields, (binderName par, i, n) : arrays)
+-- The stored fields of an empty inline array of capacity `n`: its length 0 and `n` null slots (see `Kind.Infer.expandArrayParams`).
+emptyArrayFields :: Int -> Range -> [UserExpr]
+emptyArrayFields n r
+  = Lit (LitInt 0 r) : replicate n (App (Var nameIFieldNull False r) [] r)
 
 conPars defVis
   =   semiBracesRanged (conBinder defVis)

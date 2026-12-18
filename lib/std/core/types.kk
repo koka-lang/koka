@@ -575,11 +575,6 @@ pub inline extern @ifield-null() : a
   c inline "kk_box_null()"
   js inline "undefined"
 
-// An operation on an inline array of a constructor that does not have it.
-pub inline extern @ifield-missing() : a
-  c inline "kk_ifield_missing(kk_context())"
-  js inline "$std_core_types._ifield_missing()"
-
 pub inline extern @ifield-len( ^t : a, ^base : int, ^fld : int ) : int
   c inline "kk_ifield_len(#1,#2,kk_context())"
   js inline "$std_core_types._ifield_len(#1,#3)"
@@ -614,18 +609,53 @@ pub inline extern @ifield-clear( t : a, ^base : int, ^fld : int, ^i : int ) : a
   c inline "kk_ifield_clear(#1,#2,#4,kk_context())"
   js inline "(#1)"
 
-// A view of an inline array: the value that has it, and where the array is in it (`base` for C, `fld` for JavaScript).
-// For an inline array `g` of a value `t`, `t.g` is its view, so `t.g[i]` reads an element and `t.g.len` is the length
+// The view of an inline array `g : e[n]` of a value `t`, which `t.g` (or a pattern variable at `g`'s position) gives:
+// the value that holds it (`owner`), where the array is in it (`base` for C, `fld` for JavaScript), and its capacity `n`.
+// A view is a value like any other; it holds a reference to its owner, so the array lives as long as the view does.
+// Its functions are inlined and match the view once, so `t.g.len` and `t.g[i]` simplify to reads of `t`
 // (`@index` and `at` are in `std/core/vector`, as they raise `exn`).
-// The view functions are inlined and match the view once, so `t.g[i]` simplifies to a read of the slot of `t`.
-pub value struct inline-array<o,a>( owner : o, base : int, fld : int )
+pub value struct inline-array<o,a>( owner : o, base : int, fld : int, cap : int )
+
+// The number of elements.
+pub inline fun inline-array/len( ^v : inline-array<o,a> ) : int
+  match v
+    InlineArray(owner, base, fld) -> @ifield-len(owner, base, fld)
 
 // The element at index `i` without a bounds check: the caller must have checked `0 <= i < v.len`.
 pub inline fun inline-array/at-unsafe( ^v : inline-array<o,a>, ^i : int ) : a
   match v
     InlineArray(owner, base, fld) -> @ifield-at-unsafe(owner, base, fld, i)
 
-// The number of elements.
-pub inline fun inline-array/len( ^v : inline-array<o,a> ) : int
+// The updates return the owner with its array updated: in place when the owner is unique, else in a copy of it.
+// An index out of range, or a full array, is a fatal error.
+
+// The owner with element `i` replaced by `x`.
+pub inline fun inline-array/set( v : inline-array<o,a>, ^i : int, x : a ) : o
   match v
-    InlineArray(owner, base, fld) -> @ifield-len(owner, base, fld)
+    InlineArray(owner, base, fld) -> @ifield-set(owner, base, fld, i, x)
+
+// The owner with `x` inserted at index `i` (`0 <= i <= len`).
+pub inline fun inline-array/insert( v : inline-array<o,a>, ^i : int, x : a ) : o
+  match v
+    InlineArray(owner, base, fld, cap) -> @ifield-insert(owner, base, fld, cap, i, x)
+
+// The owner with `x` added at the end.
+pub inline fun inline-array/push( v : inline-array<o,a>, x : a ) : o
+  match v
+    InlineArray(owner, base, fld, cap) -> @ifield-insert(owner, base, fld, cap, @ifield-len(owner, base, fld), x)
+
+// The owner with element `i` removed.
+pub inline fun inline-array/remove( v : inline-array<o,a>, ^i : int ) : o
+  match v
+    InlineArray(owner, base, fld) -> @ifield-remove(owner, base, fld, i)
+
+// The owner with only the elements `lo` to `hi - 1` kept.
+pub inline fun inline-array/slice( v : inline-array<o,a>, ^lo : int, ^hi : int ) : o
+  match v
+    InlineArray(owner, base, fld) -> @ifield-slice(owner, base, fld, lo, hi)
+
+// The owner without its reference to element `i`, when the owner is unique, so the element read out before can be unique.
+// Element `i` must be `set` again before it is read.
+pub inline fun inline-array/clear( v : inline-array<o,a>, ^i : int ) : o
+  match v
+    InlineArray(owner, base, fld) -> @ifield-clear(owner, base, fld, i)

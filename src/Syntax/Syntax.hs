@@ -165,7 +165,7 @@ data UserCon t u k
             , userconRange :: !Range           --  ^ total range
             , userconVis :: !Visibility     -- ^  visibility
             , userconDoc :: !String
-            , userconArrays :: ![(Name,Int,Int)]  -- ^ inline array fields: name, index of its length field in the params, capacity
+            , userconArrays :: ![(Name,Int,Int)]  -- ^ inline array fields: name, index of the field among the params, capacity
             }
   deriving (Show)
 

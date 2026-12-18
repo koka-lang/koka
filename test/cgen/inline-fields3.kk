@@ -6,14 +6,24 @@ type shape
 
 fun describe(s : shape) : string
   match s
-    Dot(l)                            -> "dot " ++ l
-    Poly(l, _, True, w)               -> "closed " ++ l ++ " " ++ w.show ++ " " ++ s.xs-len.show
+    Dot(l)                              -> "dot " ++ l
+    Poly(l, xs, True, w)                -> "closed " ++ l ++ " " ++ w.show ++ " " ++ xs.len.show
     Poly(xs = _, label = l, weight = w) -> "open " ++ l ++ " " ++ w.show
 
+fun push-x(s : shape, x : int) : shape
+  match s
+    Poly(xs = xs) -> xs.push(x)
+    _ -> s
+
+fun first-x(s : shape) : int
+  match s
+    Poly(_, [x, ..]) -> x
+    _ -> -1
+
 pub fun main()
-  val p = Poly("p", closed = True, weight = 9).xs-push(1).xs-push(2)
+  val p = Poly("p", closed = True, weight = 9).push-x(1).push-x(2)
   val q = Poly("q", closed = False, weight = 3)
   println(describe(Dot("d")))
   println(describe(p))
   println(describe(q))
-  println(p.label ++ " " ++ p.is-poly.show ++ " " ++ Dot("e").is-poly.show ++ " " ++ q.xs-push(5).xs-at(0).show)
+  println(p.label ++ " " ++ p.is-poly.show ++ " " ++ Dot("e").is-poly.show ++ " " ++ q.push-x(5).first-x.show)
