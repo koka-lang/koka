@@ -1,0 +1,21 @@
+map, set and update leave a shared vector unchanged
+[0,10,20] [0,1,2]
+[9,1,2] [0,1,2]
+[0,101,2] [0,1,2]
+set and update raise on an index out of bounds
+index out of bounds
+index out of bounds
+map and update resumed twice
+[0,1,0],[0,1,1],[0,0,0],[0,0,1],[1,1,0],[1,1,1],[1,0,0],[1,0,1]
+[0,10],[1,10]
+v[i] := e updates the entry, and leaves a copy of the vector unchanged
+[0],[11],[7] [0],[1],[2]
+v[i] := e with an index in a local variable, or an index expression
+[8],[11],[5,7]
+v[i] ::= e may read the vector and raise
+not assigned
+[11,5,7],[11],[5,7]
+v[i] := e raises on an index out of bounds before it moves the vector
+index out of bounds
+index out of bounds
+[11,5,7],[11],[5,7]
