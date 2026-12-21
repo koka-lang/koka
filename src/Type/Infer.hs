@@ -835,6 +835,7 @@ inferHandler propagated expect handlerSort handlerScoped allowMask
                 (Just (retTp,_),_) -> return retTp
                 _ -> Op.freshStar
        eff  <- Op.freshEffect
+       act  <- Op.freshStar  -- the result type of the action (before the return clause)
        resumeArgs <- mapM (\_ -> Op.freshStar) branches  -- TODO: get operation result types to improve inference
 
        -- construct the handler
@@ -857,7 +858,7 @@ inferHandler propagated expect handlerSort handlerScoped allowMask
                                                      pars ++ [ValueBinder (newName "resume") (Just resumeTp) () (rangeHide nameRng) nameRng],
                                                      "ctl")
                           OpControlRaw -> do let eff0 = effectExtend heff eff
-                                                 resumeContextTp = typeResumeContext resumeArg eff eff0 res
+                                                 resumeContextTp = typeResumeContext resumeArg eff eff0 act res
                                                  resumeDoc shorten = if shorten then text "rcontext" else empty
                                              addRangeInfo nameRng (RM.Implicits resumeDoc)
                                              return (nameClause "control-raw" (length pars),
@@ -925,6 +926,10 @@ inferHandler propagated expect handlerSort handlerScoped allowMask
                           -> subst (snd actionTp)
                         _ -> failure ("Type.Infer: unexpected handler type: " ++ show (ppType penv handleRho))
        -- traceDoc $ \penv -> text " the handler action type: " <+> ppType penv actionTp <.> text ", prop: " <+> ppProp penv propagated
+       -- the action's result type is the `a` of a `raw ctl`'s `resume-context` (the result of `resume-shallow`)
+       case splitFunScheme actionTp of
+         Just (_,_,_,actionResTp) -> inferUnify (checkResumeShallow hrng) hrng act actionResTp
+         _ -> failure $ "Type.Infer.inferHandler: unexpected action type: " ++ show (ppType penv actionTp)
        let handlerExpr = Parens (Lam [ValueBinder actionName (Just actionTp) Nothing rng rng]
                                      (handleExpr (Var actionName False rng)) False hrng) (newName "handler") "expr" rng
 
@@ -2081,6 +2086,7 @@ checkEffect        = Infer
 checkEffectSubsume = Check "effect cannot be subsumed"
 
 checkReturnResult  = Check "function returns values of different types"
+checkResumeShallow = Check "the result type of resume-shallow does not match the result type of the handled action"
 checkReturn        = Check "return type does not match an earlier return type"
 
 checkOp         = Check "operator type does not match the parameter types"

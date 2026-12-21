@@ -1,0 +1,12 @@
+start
+between
+[1,2,3] done
+ 
+algeff/shallow2/SDone: forall<a,e,b> (result : b) -> ssend<a,e,b>
+algeff/shallow2/Send: forall<a,e,b> (x : a, k : () -> <send<a>|e> b) -> ssend<a,e,b>
+algeff/shallow2/collect: forall<a,b,e> (f : () -> <div,send<a>|e> b) -> <div|e> (list<a>, b)
+algeff/shallow2/is-sdone: forall<a,b,e> (ssend : ssend<a,e,b>) -> bool
+algeff/shallow2/is-send: forall<a,b,e> (ssend : ssend<a,e,b>) -> bool
+algeff/shallow2/main: () -> <console,div> ()
+algeff/shallow2/send: forall<a> (x : a) -> (send<a>) ()
+algeff/shallow2/ssend: forall<a,b,e> (f : () -> <send<a>|e> b) -> e ssend<a,e,b>

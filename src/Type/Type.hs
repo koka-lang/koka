@@ -544,11 +544,11 @@ isTypeString (TCon tc) = tc == tconString
 isTypeString _         = False
 
 
-typeResumeContext :: Tau -> Effect -> Effect -> Tau -> Tau
-typeResumeContext b e e0 r
-  = TApp (TCon tcon) [b,e,e0,r]
+typeResumeContext :: Tau -> Effect -> Effect -> Tau -> Tau -> Tau
+typeResumeContext b e e0 a r
+  = TApp (TCon tcon) [b,e,e0,a,r]
   where
-    tcon = TypeCon nameTpResumeContext (kindFun kindStar (kindFun kindEffect (kindFun kindEffect (kindFun kindStar kindStar))))
+    tcon = TypeCon nameTpResumeContext (kindFun kindStar (kindFun kindEffect (kindFun kindEffect (kindFun kindStar (kindFun kindStar kindStar)))))
 
 typeRef :: Tau
 typeRef
