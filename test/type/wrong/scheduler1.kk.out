@@ -1,6 +1,6 @@
-test/type/wrong/scheduler1@kk(18, 7): type error: effects do not match
- context : q
- term : q
+test/type/wrong/scheduler1@kk(21,11): type error: effects do not match
+ context : ref(emptyQueue())
+ term : ref
  inferred effect: <alloc<global>|_e>
  expected effect: total
- because : Polymorphic values cannot have an effect
+ because : Generalized values cannot have an effect

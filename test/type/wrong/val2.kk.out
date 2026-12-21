@@ -1,0 +1,6 @@
+test/type/wrong/val2@kk(3, 3): type error: effects do not match
+ context : ref([])
+ term : ref
+ inferred effect: <alloc<$h>|_e>
+ expected effect: total
+ because : Generalized values cannot have an effect

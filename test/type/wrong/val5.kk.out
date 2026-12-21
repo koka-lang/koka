@@ -1,0 +1,6 @@
+test/type/wrong/val5@kk(3, 3): type error: effects do not match
+ context : f(fn(xs) xs)
+ term : f
+ inferred effect: $e
+ expected effect: total
+ because : Generalized values cannot have an effect

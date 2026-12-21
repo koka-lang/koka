@@ -177,16 +177,9 @@ monExpr' topLevel expr
 
       -- type application and abstraction
       TypeLam tvars body
-        -> do body' <- monExpr' topLevel body
-              if (isNeverMon body || not (isMonExpr body))
-               then return $ \k -> k (TypeLam tvars (body' id))
-               else -- the type variables scope over the whole computation, so bind its generalized result
-                    do nameY <- uniqueName "y"
-                       eff <- currentEff <$> getEnv
-                       return $ \k ->
-                         let resTp    = typeOf expr
-                             contBody = k (Var (TName nameY resTp) InfoNone)
-                         in applyBind resTp eff (typeOf contBody) (TypeLam tvars (body' id)) (Lam [TName nameY resTp] eff contBody)
+        -> -- the value restriction makes the body total, so it is translated on its own
+           do body' <- monExpr' topLevel body
+              return $ \k -> k (TypeLam tvars (body' id))
 
       TypeApp body tps
         -> do body' <- monExpr' topLevel body

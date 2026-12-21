@@ -1,6 +1,6 @@
 test/type/wrong/hr2@kk(6, 8): type error: type is not polymorphic enough
  context : auto(f)
  term : f
- inferred type : ($a) -> _e $a
- is less general than: forall<b> (b) -> _e b
+ inferred type : ($a) -> $a
+ is less general than: forall<b> (b) -> b
  hint : give a higher-rank type annotation to a function parameter?
