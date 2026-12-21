@@ -366,10 +366,6 @@ inline extern cast-ev4( f:(a1,a2,a3,a4) -> e1 b) : ((a1,a2,a3,a4) -> e0 b)
 inline extern cast-ev5( f:(a1,a2,a3,a4,a5) -> e1 b) : ((a1,a2,a3,a4,a5) -> e0 b)
   inline "#1"
 
-value type resume-result<b,r>
-  Deep( result: b )
-  Finalize( result : r )
-
 value type yld<e,a,r>
   Pure
   YieldingFinal
@@ -404,19 +400,34 @@ fun prompt( w0 : evv<e0>,  w1 : evv<e0>, ev : ev<h>, m : marker<e0,r>, ret: a ->
         prompt(w0',w1',ev,pretend-decreasing(m),ret,cont(res));
     Yield(clause,cont) ->
       // yielded to the operation `clause` in our handler
-      fun resume(r)
-        match(r)
-          Deep(x) ->
-            val w0' = evv-get()  // if not using scoped resumptions, w0' may be different from w0
-            val w1' = if evv-eq(w0,w0') then w1 else evv-insert(w0',ev)
-            evv-set(w1')
-            prompt(w0',w1',ev,pretend-decreasing(m),ret,cont({x}))
-          Finalize(x) ->
-            val w0' = evv-get()  // if not using scoped resumptions, w0' may be different from w0
-            val w1' = if evv-eq(w0,w0') then w1 else evv-insert(w0',ev)
-            evv-set(w1')
-            prompt(w0',w1',ev,pretend-decreasing(m),ret,cont({ yield-to-final(m, fn() x) }))
+      fun resume(f)
+        val w0' = evv-get()  // if not using scoped resumptions, w0' may be different from w0
+        val w1' = if evv-eq(w0,w0') then w1 else evv-insert(w0',ev)
+        evv-set(w1')
+        prompt(w0',w1',ev,pretend-decreasing(m),ret,cont(f))
       clause(ResumeContext(resume,cont)) // TODO: we should exit prompt first, and then execute clause to use constant stack space when resuming
+
+// Finalize a resumption `k`: run the `finally` clauses in its continuation under the handler (they may
+// perform its operations), with a thunk that yields final to a fresh marker to end the teardown.
+fun finalize-resumption( k : (() -> e b) -> e r ) : e ()
+  val mfin = fresh-marker()
+  finalize-prompt(mfin, k({ yield-to-final(mfin, fn() ()) }))
+
+// Ends the finalization of a continuation: its thunk yields final to the fresh marker `m`.
+fun finalize-prompt( m : marker<e,()>, _res : a ) : e ()
+  match yield-prompt(m)
+    Pure ->
+      // a finally clause performed an operation of the handler that returned without resuming
+      ()
+    YieldingFinal ->
+      // a finally clause yields final to an outer handler
+      keep-yielding-final()
+    Yielding ->
+      yield-cont fn(cont,x)
+        finalize-prompt(pretend-decreasing(m),cont(x))
+    Yield(_clause,_cont) ->
+      // the thunk was reached: all finally clauses in the continuation have run
+      ()
 
 pub noinline fun @hhandle( tag:htag<h>, h : h<e,r>, ret: a -> e r, action : () -> e1 a ) : e r
   // insert new evidence for our handler
@@ -499,13 +510,6 @@ fun finally-prompt(fin : () -> e (), res : a ) : e a
     if yielding() return yield-extend( fn(_x) unsafe-reyield(yld) )
     unsafe-reyield(yld)
 
-/*
-fun finalize(cont : (() -> b) -> e r, res : a) : e a
-  val m : marker<_e,_r> = fresh-marker()
-  val w = evv-get()
-  prompt(w,w,ev-none(),m,id, yield-bind( cont({ yield-to-final(m,fn(_k) res) }), fn(_x) res ))  // TODO: special prompt that does not insert on resume?
-*/
-
 // -------------------------------------------
 // Initially
 // -------------------------------------------
@@ -550,11 +554,12 @@ fun initially-prompt( init : (int) -> e (), res : a ) : e a
 // The resumption of an operation, with `b` the operation's result type, `e` the effect of the handler
 // (and its clauses), `e0` the effect of the handled action, `a` the result type of the action (the
 // result of `resume-shallow`, before the return clause), and `r` the result type of the handler.
-// `k` resumes under the handler; `cont` is the continuation of the action without the handler.
-// `cont` takes a thunk that gives the operation's result. The thunk may yield, as when `prompt`
-// finalizes the continuation with a thunk that yields final to the handler; it has the handler's
-// effect `e`, as in `Yield`, since `action-context` casts only the effect of `cont` itself.
-abstract value struct resume-context<b,e::E,e0::E,a,r>( k : resume-result<b,r> -> e r, cont : (() -> e b) -> e0 a )
+// `k` resumes under the handler and `cont` without it. Both take a thunk that gives the operation's
+// result. The thunk may yield, as when `finalize-resumption` tears down the continuation with a thunk
+// that yields final; it has the handler's effect `e`, as in `Yield`, since `action-context` casts only
+// the effect of `cont` itself. The context keeps two fields: on arm64 a larger value struct is passed
+// by reference, and `prompt`'s call of the clause is then no longer a tail call.
+abstract value struct resume-context<b,e::E,e0::E,a,r>( k : (() -> e b) -> e r, cont : (() -> e b) -> e0 a )
 
 // `prompt` builds the context at the handler's effect; the continuation runs at the effect of the action.
 inline fun action-context( rc : resume-context<b,e,e,a,r> ) : resume-context<b,e,e0,a,r>
@@ -562,7 +567,7 @@ inline fun action-context( rc : resume-context<b,e,e,a,r> ) : resume-context<b,e
     ResumeContext(k,cont) -> ResumeContext(k,cast-ev1(cont))
 
 pub fun resume( r : resume-context<b,e,e0,a,r>, x : b ) : e r
-  (r.k)(Deep(x))
+  (r.k)({x})
 
 // Resume without the handler, as in Frank: the result is the action's result (the return clause is not applied).
 pub fun resume-shallow( r : resume-context<b,e,e0,a,r>, x : b ) : e0 a
@@ -570,8 +575,9 @@ pub fun resume-shallow( r : resume-context<b,e,e0,a,r>, x : b ) : e0 a
 
 
 pub fun finalize( r : resume-context<b,e,e0,a,r>, x : r ) : e r
-  //finalize(r.k,x)
-  (r.k)(Finalize(x))
+  finalize-resumption(r.k)
+  if yielding() return yield-extend( fn(_) x )
+  x
 
 // -------------------------------------------
 // Clauses
@@ -629,56 +635,58 @@ inline extern unsafe-st(f : () -> <st<global>|e> a ) : (() -> e a)
 // Calling a `resume` that escaped the clause when the clause is not running is a fatal error: a clause whose `resume` outlives it is a `raw ctl`, which finalizes explicitly.
 // The clause itself may yield to an operation whose handler resumes it more than once, so several copies of the clause can exist, each with its own state.
 // The cell holds the state of the innermost running copy, or `Inactive` when none runs: each run of a copy (a segment, up to its return or its next yield) installs its state and restores the previous one when it ends.
-type protect-state<b,r,e>
-  NeedsFinalization(k : resume-result<b,r> -> e r)  // a copy is running and has not resumed
-  NoFinalization                                     // a copy is running and has resumed
-  Inactive                                           // no copy is running
+type protect-state<e>
+  NeedsFinalization<b,r>(k : (() -> e b) -> e r)  // a copy is running and has not resumed
+  NoFinalization                                  // a copy is running and has resumed
+  Inactive                                        // no copy is running
 
 // The segment of a copy of the clause ended with `res`; `prev` is the state to restore.
-fun protect-prompt( resumed : ref<global,protect-state<b,r,e>>, res : r, prev : protect-state<b,r,e> ) : e r
+fun protect-prompt( resumed : ref<global,protect-state<e>>, res : r, prev : protect-state<e> ) : e r
   // `@Hnodiv` is consumed by the divergence checker via implicit parameters:
   // because `resumed` lives in `global` state we'd otherwise be flagged as
   // potentially divergent through self-reference; binding `@Hnodiv` here
   // satisfies the checker that this prompt does not introduce divergence.
   val hdiv=@Hnodiv
-  val state : some<b,r,e> protect-state<b,r,e> = (unsafe-st{ !resumed })()
+  val state : some<e> protect-state<e> = (unsafe-st{ !resumed })()
   (unsafe-st{ resumed := prev })()
   if yielding-non-final() then
     // the copy yields to an operation: each resumption of it runs a new segment with the state it has now
     yield-cont fn(cont,x)
-      val prev' : some<b,r,e> protect-state<b,r,e> = (unsafe-st{ !resumed })()
+      val prev' : some<e> protect-state<e> = (unsafe-st{ !resumed })()
       (unsafe-st{ resumed := state })()
       protect-prompt(pretend-decreasing(resumed),cont(x),prev')
   else match state
     NeedsFinalization(k) ->
       if !yielding() then
-        // the copy returned without resuming: resume k with finalization (to run all finally clauses)
-        k(Finalize(res))
+        // the copy returned without resuming: finalize the resumption (to run all finally clauses)
+        finalize-resumption(k)
+        if yielding() return yield-extend( fn(_x) res )
+        res
       else
-        // if we are in a final yield, capture it, resume k with finalization, and reyield
+        // if we are in a final yield, capture it, finalize the resumption, and reyield
         val yld = yield-capture()
-        k(Finalize(res))
+        finalize-resumption(k)
         if yielding() return yield-extend( fn(_x) unsafe-reyield(yld) ) // yikes, a finally clause is itself yielding...
         unsafe-reyield(yld)
     _ -> res
 
 // Run the first segment of the clause.
-fun protect-segment( resumed : ref<global,protect-state<b,r,e>>, state : protect-state<b,r,e>, run : () -> e r ) : e r
+fun protect-segment( resumed : ref<global,protect-state<e>>, state : protect-state<e>, run : () -> e r ) : e r
   val hdiv=@Hnodiv  // see `protect-prompt`
-  val prev : some<b,r,e> protect-state<b,r,e> = (unsafe-st{ !resumed })()
+  val prev : some<e> protect-state<e> = (unsafe-st{ !resumed })()
   (unsafe-st{ resumed := state })()
   protect-prompt(resumed,run(),prev)
 
-inline fun protect-resume( resumed : ref<global,protect-state<b,r,e>>, k : resume-result<b,r> -> e r, ret : b ) : e r
+inline fun protect-resume( resumed : ref<global,protect-state<e>>, k : (() -> e b) -> e r, ret : b ) : e r
   val hdiv=@Hnodiv  // see `protect-prompt`
-  val state : some<b,r,e> protect-state<b,r,e> = (unsafe-st{ !resumed })()
+  val state : some<e> protect-state<e> = (unsafe-st{ !resumed })()
   match state
     Inactive -> resume-final()
     _ ->
       (unsafe-st{ resumed := NoFinalization })()
-      k(Deep(ret))
+      k({ret})
 
-fun protect( x : a, clause : (x:a, k: b -> e r) -> e r, k : resume-result<b,r> -> e r ) : e r
+fun protect( x : a, clause : (x:a, k: b -> e r) -> e r, k : (() -> e b) -> e r ) : e r
   val resumed = (unsafe-st{ref(Inactive)})()
   fun kprotect(ret)
     protect-resume(resumed,k,ret)
@@ -769,7 +777,7 @@ fun under2( ev : ev<h>, op : (a1,a2) -> e b, x1 : a1, x2 : a2 ) : e b
   if yielding() return yield-cont( fn(cont,res) under1(ev,cont,res) )
   z
 
-fun protect2( x1 : a1, x2:a2, clause : (x:a1,x:a2, k: b -> e r) -> e r, k : resume-result<b,r> -> e r ) : e r
+fun protect2( x1 : a1, x2:a2, clause : (x:a1,x:a2, k: b -> e r) -> e r, k : (() -> e b) -> e r ) : e r
   val resumed = (unsafe-st{ref(Inactive)})()
   fun kprotect(ret)
     protect-resume(resumed,k,ret)
