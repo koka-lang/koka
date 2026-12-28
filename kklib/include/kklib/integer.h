@@ -268,7 +268,7 @@ static inline kk_integer_t kk_integer_unbox(kk_box_t b, kk_context_t* ctx) {
   return i;
 }
 
-static inline kk_integer_t kk_integer_dup(kk_integer_t i, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_integer_t kk_integer_dup(kk_integer_t i, kk_context_t* ctx) {
   if kk_unlikely(kk_is_bigint(i)) { kk_block_dup(_kk_integer_ptr(i,ctx)); }
   return i;
 }

@@ -37,7 +37,7 @@ static inline void kk_ref_drop(kk_ref_t r, kk_context_t* ctx) {
   kk_datatype_ptr_drop_assert(r, KK_TAG_REF, ctx);
 }
 
-static inline kk_ref_t kk_ref_dup(kk_ref_t r, kk_context_t* ctx) {
+static inline kk_decl_always_inline kk_ref_t kk_ref_dup(kk_ref_t r, kk_context_t* ctx) {
   return kk_datatype_ptr_dup_assert(r, KK_TAG_REF, ctx);
 }
 

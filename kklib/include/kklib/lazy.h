@@ -17,7 +17,7 @@ kk_decl_export void kk_lazy_atomic_thread_leave(kk_block_t* lazy, kk_context_t* 
 
 static inline bool kk_lazy_atomic_enter(kk_datatype_ptr_t lazy /* borrow */, int32_t indirect_tag, kk_context_t* ctx) {
   kk_block_t* b = kk_datatype_as_ptr(lazy,ctx);
-  if kk_likely(!kk_block_is_thread_shared(b) && kk_block_field_idx(b) != KK_FIELD_IDX_LAZY_BLOCKED) {
+  if kk_likely(!kk_block_is_persistent_or_thread_shared(b) && kk_block_field_idx(b) != KK_FIELD_IDX_LAZY_BLOCKED) {
     kk_block_field_idx_set(b,KK_FIELD_IDX_LAZY_BLOCKED);
     return true;
   }
@@ -28,7 +28,7 @@ static inline bool kk_lazy_atomic_enter(kk_datatype_ptr_t lazy /* borrow */, int
 
 static inline void kk_lazy_atomic_leave(kk_datatype_t lazy, kk_context_t* ctx) {
   kk_block_t* b = kk_datatype_as_ptr(lazy,ctx);
-  if kk_likely(!kk_block_is_thread_shared(b)) {
+  if kk_likely(!kk_block_is_persistent_or_thread_shared(b)) {
     kk_assert(kk_block_field_idx(b) == KK_FIELD_IDX_LAZY_BLOCKED);
     kk_block_field_idx_set(b,0);
     kk_block_drop(b,ctx);
