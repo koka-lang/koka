@@ -1,0 +1,4 @@
+map: ok
+set: ok
+{1: "one", 2: "two"}
+{1, 2, 3}
