@@ -184,6 +184,11 @@ parcLam expr parsSet body
   = do let caps = freeLocals expr
        (body', _) <- isolateWith S.empty
                        $ withOwned S.empty
+                       -- No shapes from the enclosing matches: drop specialization would expand a drop of a
+                       -- captured value into drops of its pattern children, which are not in `caps` and so get
+                       -- no dup here. The body would then mention them, closure conversion would capture them
+                       -- too, and the closure would drop a reference it never owned when it is freed.
+                       $ withShapes M.empty
                        $ ownedInScope (S.union caps parsSet)
                        $ parcExpr body
        dups <- foldMapM useTName caps
@@ -909,6 +914,10 @@ extendShapes extend
 
 getShapeMap :: Parc ShapeMap
 getShapeMap = shapeMap <$> getEnv
+
+withShapes :: ShapeMap -> Parc a -> Parc a
+withShapes shapes
+  = withEnv (\e -> e{ shapeMap = shapes })
 
 getShapeInfo :: TName -> Parc ShapeInfo
 getShapeInfo tname
