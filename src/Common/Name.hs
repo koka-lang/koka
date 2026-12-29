@@ -30,7 +30,7 @@ module Common.Name
           , typeQualifiedName, typeQualifiedNameOf, typeQualifiedGetTypeName
           , newHiddenExternalName, isHiddenExternalName
           , newHiddenName, isHiddenName, hiddenNameStartsWith
-          , makeHiddenName, makeFreshHiddenName, newHiddenNameEx
+          , makeHiddenName, makeHiddenTypeName, makeFreshHiddenName, newHiddenNameEx
           , toUniqueName
           , newImplicitTypeVarName, isImplicitTypeVarName
           , newCreatorName, isCreatorName
@@ -681,6 +681,13 @@ makeHidden name
 makeHiddenName :: String -> Name -> Name
 makeHiddenName s name
   = prepend ("@" ++ s ++ "-") name
+
+-- | A hidden name for a type synthesized from a definition.
+-- A type name cannot be locally qualified (the interface parser rejects it), so the local qualifier is folded into the stem.
+-- This keeps apart the types made from definitions that differ only in their local qualifier (`stream/lazy-eval`, `stream1/lazy-eval`).
+makeHiddenTypeName :: String -> Name -> Name
+makeHiddenTypeName s name
+  = makeHiddenName s (newQualified (nameModule name) (concat (intersperse "-" (filter (not . null) (splitLocalQualName name) ++ [nameStem name]))))
 
 unmakeHidden :: HasCallStack => String -> Name -> Name
 unmakeHidden pre name

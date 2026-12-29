@@ -33,6 +33,7 @@ import Core.CheckFBIP( checkFBIP )
 import Core.Simplify( simplifyDefs )
 import Core.FunLift( liftFunctions )
 import Core.UnReturn( unreturn )
+import Core.Fusion( fuseMutRec )
 import Core.Borrowed ( borrowedExtendICore )
 import Core.Uniquefy( uniquefy )
 
@@ -41,7 +42,7 @@ import Kind.Newtypes( Newtypes )
 import Kind.ImportMap
 import Kind.Infer( inferKinds )
 import Type.Pretty
-import Type.Assumption( Gamma, extractGamma, extractGammaImports, gammaUnions, showHidden )
+import Type.Assumption( Gamma, extractGamma, extractGammaImports, gammaUnions, gammaUnion, showHidden )
 import Type.Infer( inferTypes )
 import qualified Core.Core as Core
 import Compile.Options
@@ -133,12 +134,22 @@ typeCheck flags defs coreImports program0
         checkCoreDefs "lifted"
         -- traceDefGroups "lifted"
 
+        -- fusion runs before the optimizer, so every later pass sees self-recursive `@run` drivers instead of mutual recursion
+        -- the types it synthesizes join the module's type definitions, and checking its output needs their constructors in gamma
+        newFusionTypeDefs <- if optFusion flags && not (isPrimitiveModule progName)
+                                   then fuseMutRec gamma newtypes (platformFromFlags flags)
+                                   else return []
+        let coreProgramT = coreProgram{ Core.coreProgTypeDefs = Core.coreProgTypeDefs coreProgram ++ newFusionTypeDefs }
+            fusionCore   = (Core.coreNull progName){ Core.coreProgTypeDefs = newFusionTypeDefs }
+            gammaFusion  = gammaUnion (extractGamma Core.dataInfoIsValue False fusionCore) gamma
+        when (coreCheck flags) $ Core.Check.checkCore (show progName ++ ": fusion") False False penv gammaFusion
+
         coreDefsFinal <- Core.getCoreDefs
         uniqueFinal   <- unique
         -- traceM ("final: " ++ show uniqueFinal)
 
         let mbRangeMap       = fmap rangeMapSort mbRangeMap1
-            coreUnique       = uniquefy $ coreProgram {
+            coreUnique       = uniquefy $ coreProgramT {
                                  Core.coreProgImports = coreImports,
                                  Core.coreProgDefs    = coreDefsFinal,
                                  Core.coreProgFixDefs = coreFixities

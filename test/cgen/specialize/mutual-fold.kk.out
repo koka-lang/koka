@@ -1,0 +1,18 @@
+162
+81
+ 
+cgen/specialize/mutual-fold/@Call-bfold: forall<a,b> (t : tree<b>, @type-eq<a,a>) -> @mutrec-bfold<a,b>
+cgen/specialize/mutual-fold/@Call-fold-node: forall<a,b> (ks : list<tree<b>>, @type-eq<a,a>) -> @mutrec-bfold<a,b>
+cgen/specialize/mutual-fold/@lift-xxx: (d : int, list<int>) -> div list<tree<int>>
+cgen/specialize/mutual-fold/@lift-xxx: (d : int, list<int>) -> div list<tree<int>>
+cgen/specialize/mutual-fold/@lift-xxx: (@mutrec-bfold<int,int>, int) -> div int
+cgen/specialize/mutual-fold/@lift-xxx: (@mutrec-bfold<string,int>, string) -> div string
+cgen/specialize/mutual-fold/@run-bfold: forall<a,b> (@mutrec-bfold<a,b>, (a, b) -> a, a) -> div a
+cgen/specialize/mutual-fold/Leaf: forall<a> (v : a) -> tree<a>
+cgen/specialize/mutual-fold/Node: forall<a> (ks : list<tree<a>>) -> tree<a>
+cgen/specialize/mutual-fold/bfold: forall<a,b> (t : tree<b>, acc : a, f : (a, b) -> a) -> div a
+cgen/specialize/mutual-fold/build: (d : int) -> div tree<int>
+cgen/specialize/mutual-fold/fold-node: forall<a,b> (ks : list<tree<b>>, acc : a, f : (a, b) -> a) -> div a
+cgen/specialize/mutual-fold/is-leaf: forall<a> (tree : tree<a>) -> bool
+cgen/specialize/mutual-fold/is-node: forall<a> (tree : tree<a>) -> bool
+cgen/specialize/mutual-fold/main: () -> <console,div> ()

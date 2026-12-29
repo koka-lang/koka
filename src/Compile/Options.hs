@@ -222,6 +222,7 @@ data Flags
          , optInlineMax     :: !Int
          , optctail         :: !Bool
          , optctailCtxPath  :: !Bool
+         , optFusion        :: !Bool
          , optUnroll        :: !Int
          , optEagerPatBind  :: !Bool      -- bind pattern fields as early as possible?
          , parcReuse        :: !Bool
@@ -273,6 +274,7 @@ instance Hashable Flags where
           show $ optInlineMax flags,
           show $ optctail flags,
           show $ optctailCtxPath flags,
+          show $ optFusion flags,
           show $ optUnroll flags,
           show $ optEagerPatBind flags,
           show $ parcReuse flags,
@@ -373,6 +375,7 @@ flagsNull
           12   -- inlineMax
           True -- optctail
           True -- optctailCtxPath
+          True -- optFusion
           (-1) -- optUnroll
           False -- optEagerPatBind (read fields as late as possible)
           True -- parc reuse
@@ -512,6 +515,7 @@ options = (\(xss,yss) -> (concat xss, concat yss)) $ unzip
  , hide $ fflag       ["reusespec"]   (\b f -> f{parcReuseSpec=b})    "enable reuse specialization"
  , hide $ fflag       ["trmc"]        (\b f -> f{optctail=b})         "enable tail-recursion-modulo-cons optimization"
  , hide $ fflag       ["trmcctx"]     (\b f -> f{optctailCtxPath=b})  "enable trmc context paths"
+ , hide $ fflag       ["fusion"]      (\b f -> f{optFusion=b})       "enable fusion of mutual recursion into a self-recursive function"
  , hide $ fflag       ["specialize"]  (\b f -> f{optSpecialize=b})    "enable inline specialization"
  , hide $ fflag       ["unroll"]      (\b f -> f{optUnroll=(if b then 1 else 0)}) "enable recursive definition unrolling"
  , hide $ fflag       ["eagerpatbind"] (\b f -> f{optEagerPatBind=b}) "load pattern fields as early as possible"

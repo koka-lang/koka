@@ -17,6 +17,7 @@ module Type.Unify ( Unify, UnifyError(..), runUnify, runUnifyEx
                   , matchNamed
                   , matchArguments
                   , matchShape, pureMatchShape
+                  , matchTypeVars
                   , extractNormalizeEffect
                   ) where
 
@@ -326,6 +327,28 @@ unify (TVar (TypeVar _ kind Skolem)) (TVar (TypeVar _ _ Skolem))
 unify tp1 tp2
   = -- trace ("no match: " ++  show (pretty tp1, pretty tp2)) $
     unifyError NoMatch
+
+
+-- | One-way matching: the bindings for `tvs` that make each pattern equal to its target, or Nothing if there are none.
+-- The variables of `tvs` become unification variables in the patterns and every other type variable is held rigid, so only `tvs` are bound, and a variable of `tvs` in a target matches only itself.
+-- A variable of `tvs` that no pattern determines has no binding, and a binding never mentions a unification variable.
+-- The unification and rigid variables never escape, so their ids need only be fresh within this one problem.
+matchTypeVars :: [TypeVar] -> [Type] -> [Type] -> Maybe [(TypeVar,Type)]
+matchTypeVars tvs pats tps
+  | length pats /= length tps = Nothing
+  | otherwise
+  = case runUnifyEx (fresh + length tvs + length free) (unifies (toRigid |-> (toMeta |-> pats)) (toRigid |-> tps)) of
+      (Right (), sub, _) -> let binds = [ (tv, tp) | (tv, m) <- zip tvs metas, let tp = sub |-> TVar m, not (eqType tp (TVar m)) ]
+                            in if all (tvsIsEmpty . fuv . snd) binds then Just [ (tv, fromRigid |-> tp) | (tv, tp) <- binds ] else Nothing
+      (Left _, _, _)     -> Nothing
+  where
+    free   = tvsList (ftv (pats ++ tps))
+    fresh  = 1 + maximum (0 : map typeVarId (tvs ++ free))
+    metas  = [ TypeVar (fresh + i) (typevarKind tv) Meta | (i,tv) <- zip [0..] tvs ]
+    rigids = [ TypeVar (fresh + length tvs + i) (typevarKind tv) Skolem | (i,tv) <- zip [0..] free ]
+    toMeta    = subNew (zip tvs (map TVar metas))
+    toRigid   = subNew (zip free (map TVar rigids))
+    fromRigid = subNew (zip rigids (map TVar free))
 
 
 -- | Unify a type variable with a type
