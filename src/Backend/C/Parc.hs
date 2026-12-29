@@ -142,11 +142,9 @@ parcExpr expr
       -- On the other hand, we want to avoid an infinite recursion with
       -- the wrapping if it is not ref-counted.
       App inner@(Var tname info) args
-        -> do inner' <- if infoIsRefCounted info then parcExpr inner else return inner
-              parcBorrowApp tname args inner'
+        -> parcBorrowApp tname info inner args
       App inner@(TypeApp (Var tname info) targs) args
-        -> do inner' <- if infoIsRefCounted info then parcExpr inner else return inner
-              parcBorrowApp tname args inner'
+        -> parcBorrowApp tname info inner args
       App fn args
         -> do args' <- reverseMapM parcExpr args
               fn'   <- parcExpr fn
@@ -189,47 +187,55 @@ parcLam expr parsSet body
        dups <- foldMapM useTName caps
        pure (dups, body')
 
-parcBorrowApp :: TName -> [Expr] -> Expr -> Parc Expr
-parcBorrowApp tname args expr
+parcBorrowApp :: TName -> VarInfo -> Expr -> [Expr] -> Parc Expr
+parcBorrowApp tname info inner args
   = do bs <- getParamInfos (getName tname)
-       if Borrow `notElem` bs
-         then App expr <$> reverseMapM parcExpr args
-         else do  let argsBs = zip args (bs ++ repeat Own)
-                  (lets, drops, args') <- unzip3 <$> reverseMapM (uncurry parcBorrowArg) argsBs
-                  -- parcTrace $ "On function " ++ show (getName tname) ++ " with args " ++ show args ++ " we have: " ++ show (lets, drops, args')
-                  expr' <- case catMaybes drops of
-                             [] -> return $ App expr args'
-                             _  -> do appName <- uniqueName "brw"
-                                      let def = makeDef appName $ App expr args'
-                                      return $ makeLet [DefNonRec def] $ maybeStats drops $ Var (defTName def) InfoNone
-                  return $ makeLet (concat lets) expr'
+       let argsBs = zip args (bs ++ repeat Own)
+       (dgs, args') <- if Borrow `elem` bs
+                         then unzip <$> reverseMapM (uncurry floatBorrowArg) argsBs
+                         else return ([], args)
+       if not (null (concat dgs))
+         then -- The floated arguments are evaluated before the call, so Parc processes them as ordinary `let`s, after the call itself.
+              parcExpr $ makeLet (concat dgs) (App inner args')
+         else do inner' <- if infoIsRefCounted info then parcExpr inner else return inner
+                 (drops, args'') <- unzip <$> reverseMapM (uncurry parcCallArg) (zip args' (map snd argsBs))
+                 case catMaybes drops of
+                   [] -> return $ App inner' args''
+                   _  -> do appName <- uniqueName "brw"
+                            let def = makeDef appName $ App inner' args''
+                            return $ makeLet [DefNonRec def] $ maybeStats drops $ Var (defTName def) InfoNone
 
--- | Let-float borrowed arguments to the top so that we can drop them after the function call
--- We also let-float owned arguments so that the order of evaluation is unchanged.
--- We make the result prettier by not floating variables and owned total expressions.
-parcBorrowArg :: Expr -> ParamInfo -> Parc ([DefGroup], Maybe Expr, Expr)
-parcBorrowArg expr parInfo
+-- | When a function borrows a parameter, let-float its arguments so that a borrowed one can be dropped after the call.
+-- Owned arguments are let-floated too, so the order of evaluation is unchanged.
+-- Variables, owned total expressions, and expressions without a reference count stay in the call.
+floatBorrowArg :: Expr -> ParamInfo -> Parc ([DefGroup], Expr)
+floatBorrowArg expr parInfo
   = case (expr, parInfo) of
-      (_, Own)
-        | isTotal expr -> (\x -> ([], Nothing, x)) <$> parcExpr expr
-        | otherwise
-          -> do argName <- uniqueName "own"
-                expr' <- parcExpr expr
-                let def = makeDef argName expr'
-                return ([DefNonRec def], Nothing, Var (defTName def) InfoNone)
-      (Var tname info, Borrow)
-        -> if infoIsRefCounted info
-            then (\d -> ([], d, expr)) <$> useTNameBorrowed tname
-            else return ([], Nothing, expr)
+      (Var _ _, _)
+        -> return ([], expr)
+      (_, Own) | isTotal expr
+        -> return ([], expr)
       (_, Borrow)
-        -> do expr' <- parcExpr expr
-              notRefCounted <- exprIsNotRefcounted expr   -- for example, small integer literals
-              if (notRefCounted)
-                then return ([], Nothing, expr')
-                else do argName <- uniqueName "brw"
-                        let def = makeDef argName expr'
-                        drop <- extendOwned (S.singleton (defTName def)) $ genDrop (defTName def)
-                        return ([DefNonRec def], drop, Var (defTName def) InfoNone)
+        -> do notRefCounted <- exprIsNotRefcounted expr   -- for example, small integer literals
+              if notRefCounted then return ([], expr) else float "brw"
+      _ -> float "own"
+  where
+    float prefix
+      = do name <- uniqueName prefix
+           let def = makeDef name expr
+           return ([DefNonRec def], Var (defTName def) InfoNone)
+
+-- | An argument left in the call; a borrowed variable that is not used after the call is dropped after it.
+parcCallArg :: Expr -> ParamInfo -> Parc (Maybe Expr, Expr)
+parcCallArg expr parInfo
+  = case (expr, parInfo) of
+      (Var tname info, Borrow) | infoIsRefCounted info
+        -> do drop <- useTNameBorrowed tname
+              return (drop, expr)
+      (Var _ _, Borrow)
+        -> return (Nothing, expr)
+      _ -> do expr' <- parcExpr expr
+              return (Nothing, expr')
 
 varNames :: [Expr] -> [TName]
 varNames (Var tn _:exprs) = tn:varNames exprs
