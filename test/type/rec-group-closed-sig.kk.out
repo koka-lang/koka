@@ -1,0 +1,3 @@
+type/rec-group-closed-sig/main: () -> <console,div> ()
+type/rec-group-closed-sig/pick-a: (n : int) -> div int
+type/rec-group-closed-sig/poly-b: forall<a> (v : a, f : (a) -> int, n : int) -> div int
