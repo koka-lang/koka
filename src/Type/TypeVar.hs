@@ -664,7 +664,7 @@ matchType tp1 tp2 =
     _ -> False
 
 matchTypes ts1 ts2 =
-  and (zipWith matchType ts1 ts2)
+  length ts1 == length ts2 && and (zipWith matchType ts1 ts2)
 
 matchEffect eff1 eff2 =
   matchType (orderEffect eff1) (orderEffect eff2)
