@@ -1018,4 +1018,4 @@ matchEffect eff1 eff2
 
 eqTypes :: HasCallStack => [Type] -> [Type] -> Bool
 eqTypes ts1 ts2
-  = and (zipWith eqType ts1 ts2)
+  = length ts1 == length ts2 && and (zipWith eqType ts1 ts2)
