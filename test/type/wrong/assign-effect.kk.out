@@ -1,0 +1,3 @@
+test/type/wrong/assign-effect@kk(5, 6): type error: the effect exn is not allowed here
+ allowed : <local<_h>|ioc>
+ hint : this effect cannot be used here (use `::=` to assign a value that uses it)
