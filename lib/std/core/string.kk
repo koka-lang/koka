@@ -51,7 +51,7 @@ pub extern (!=) : (string,string) -> bool
   cs inline "(#1 != #2)"
   js inline "(#1 !== #2)"
 
-fip extern string-cmp( ^x : string, ^y : string ) : int
+inline fip extern string-cmp( ^x : string, ^y : string ) : int
   c  "kk_string_cmp_int_borrow"
   cs inline "String.Compare(#1,#2)"
   js inline "(#1===#2 ? 0 : (#1 > #2 ? 1 : -1))"
