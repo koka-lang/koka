@@ -12,7 +12,8 @@ The implementation follows Okasaki and Gill, "Fast Mergeable Integer Maps" (1998
 
 - Elements are unbounded integers, treated as two's complement bit strings (a negative number has infinitely many leading ones).
 - The trees are _little-endian_: the root branches on the lowest bit at which any two elements differ.
-- The bit operations are Euclidean `%` and `/` by powers of two, and `branch-bit` finds the lowest set bit 32 bits at a time with `ctz`.
+- The bit operations are Euclidean `%` and `/` by powers of two, which the C backend computes with masks on small integers (`inline/patricia.h`).
+  `branch-bit` finds the lowest set bit of a small difference as `d & -d`, and of a big one 32 bits at a time with `ctz`.
 - The order in which `fold` and `list` visit the elements is not specified.
 
 A big integer has no highest bit to start from, but any two distinct integers differ at a lowest bit, and rare large elements then end up near the leaves instead of lengthening every path.
@@ -28,6 +29,9 @@ module std/data/iset
 
 import std/core/undiv
 import std/num/int64
+
+extern import
+  c header-file "inline/patricia.h"
 
 // A non-empty Patricia tree.
 type tree
@@ -56,17 +60,25 @@ pub fun iset/is-empty(t : iset) : bool
 fip fun mask-prefix(x : int, m : int) : int
   x % m
 
-// Does `x` fall outside the subtree with prefix `p` and branching bit `m`?
-fip fun nomatch(x : int, p : int, m : int) : bool
-  x % m != p
+// Does `x` fall outside the subtree with prefix `p` and branching bit `m`? That is, `x % m != p`.
+inline fip extern nomatch(^x : int, ^p : int, ^m : int) : bool
+  c inline "kk_patricia_nomatch(#1,#2,#3,kk_context())"
+  js inline "$std_core_types._int_ne($std_core_types._int_mod(#1,#3),#2)"
 
-// Does `x` belong in the left subtree of a node with branching bit `m`?
-fip fun zero-bit(x : int, m : int) : bool
-  (x / m).is-even
+// Does `x` belong in the left subtree of a node with branching bit `m`? That is, is `x / m` even.
+inline fip extern zero-bit(^x : int, ^m : int) : bool
+  c inline "kk_patricia_zero_bit(#1,#2,kk_context())"
+  js inline "!$std_core_types._int_isodd($std_core_types._int_div(#1,#2))"
 
 // The branching bit for two distinct prefixes: the lowest bit at which they differ.
 fip fun branch-bit(p1 : int, p2 : int) : int
-  lowest-bit(p1 - p2, 1)
+  val b = small-branch-bit(p1, p2)
+  if b != 0 then b else lowest-bit(p1 - p2, 1)
+
+// `branch-bit` of two small integers, or 0 where the backend has no fast path for them.
+inline fip extern small-branch-bit(^p1 : int, ^p2 : int) : int
+  c inline "kk_patricia_small_branch_bit(#1,#2,kk_context())"
+  js inline "0"
 
 // `scale` times the lowest set bit of `d != 0`, examining 32 bits per step so that `lo` fits an `:int64` for `ctz`.
 fip fun lowest-bit(d : int, scale : int) : int
