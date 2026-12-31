@@ -68,6 +68,7 @@ library
       Core.CTail
       Core.Divergent
       Core.FunLift
+      Core.Fusion
       Core.Inline
       Core.Inlines
       Core.Monadic
@@ -77,6 +78,7 @@ library
       Core.Pretty
       Core.Simplify
       Core.Specialize
+      Core.TypeEq
       Core.Uniquefy
       Core.UnReturn
       Core.Unroll

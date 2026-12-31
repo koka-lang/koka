@@ -1,0 +1,5 @@
+243
+ 
+cgen/specialize/mutual-fold-import/@lift-xxx: (mutual-fold-lib/tree<int>, int) -> div int
+cgen/specialize/mutual-fold-import/@lift-xxx: (mutual-fold-lib/@mutrec-bfold<int,int>, int) -> div int
+cgen/specialize/mutual-fold-import/main: () -> <console,div> ()

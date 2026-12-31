@@ -14,6 +14,7 @@ module Core.CoreVar ( HasExprVar, (|~>)
                     , extractDepsFromDefs
                     , extractDepsFromSignatures
                     , addTypeApps
+                    , defSchemeParts
                     ) where
 
 
@@ -228,3 +229,19 @@ instance HasExprVar Guard where
 
 notIn :: TName -> [(TName, Expr)] -> Bool
 notIn name subst = not (name `elem` map fst subst)
+
+
+-- | A function definition's type parameters, parameters, effect, result and body, in terms of its type scheme: the expression's type lambda binders are renamed to the scheme's.
+--   Nothing if the definition is not a function whose parameter annotations agree with its scheme.
+defSchemeParts :: Def -> Maybe ([TypeVar], [TName], Effect, Type, Expr)
+defSchemeParts def
+  = do (tvs, pars, eff, res) <- splitFunScheme (defType def)
+       (etvs, args, body) <- case defExpr def of
+                               TypeLam etvs (Lam args _ body) -> Just (etvs, args, body)
+                               Lam args _ body                -> Just ([], args, body)
+                               _                              -> Nothing
+       let rename = subNew (zip etvs (map TVar tvs))
+           args'  = [ TName (getName a) (rename |-> tnameType a) | a <- args ]
+       if length etvs == length tvs && eqTypes (map tnameType args') (map snd pars)
+         then Just (tvs, args', eff, res, rename |-> body)
+         else Nothing
