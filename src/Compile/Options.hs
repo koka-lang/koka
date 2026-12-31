@@ -1229,8 +1229,15 @@ ccGcc name path hasOptG
       = -- unfortunately, these flags are not as widely supported as one may hope so we only enable at -O2 or higher
         if (opt < 2) then []
         else if (cpuArch=="x64") then ["-march=haswell","-mtune=native"]    -- Haswell (2013) = x86-64-v3: popcnt, lzcnt, tzcnt, pdep, pext
-        else if (cpuArch=="arm64") then ["-march=armv8.3-a+crypto+aes","-mtune=native"]  -- popcnt, simd, lse, pmull (+aes), ldapr
+        else if (cpuArch=="arm64") then arm64Arch ++ ["-mtune=native"]
         else []
+
+    arm64Arch
+      = if onMacOS
+          then ["-march=armv8.3-a+crypto+aes"]  -- every Apple Silicon core: lse, pmull (+aes), ldapr
+          -- other arm64 cores include ARMv8.0 ones (Raspberry Pi 4) that have none of these, so use the baseline.
+          -- gcc and clang still pick LSE atomics at run time through outline atomics.
+          else ["-march=armv8-a"]
 
 ccMsvc :: String -> FilePath -> CC
 ccMsvc name path
