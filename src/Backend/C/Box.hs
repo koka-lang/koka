@@ -43,10 +43,20 @@ import Core.Simplify
 -- Box/unbox transformation
 --------------------------------------------------------------------------
 
-boxCore :: HasCallStack => Core -> Unique Core
-boxCore core
+-- `copiesOnUnbox tp` holds when unboxing a `tp` copies it out of its box, so the box and the unboxed value own separate references.
+boxCore :: HasCallStack => (Type -> Bool) -> Core -> Unique Core
+boxCore copiesOnUnbox core
   = do defs <- boxDefGroups (coreProgDefs core)
-       return (core{ coreProgDefs = defs })
+       return (core{ coreProgDefs = map (reuseDefGroupBoxes copiesOnUnbox) defs })
+
+-- after the simplification in `boxDef`, as the coercion wrappers of polymorphic calls only inline there
+reuseDefGroupBoxes :: (Type -> Bool) -> DefGroup -> DefGroup
+reuseDefGroupBoxes copiesOnUnbox dg
+  = case dg of
+      DefRec defs   -> DefRec (map reuseDef defs)
+      DefNonRec def -> DefNonRec (reuseDef def)
+  where
+    reuseDef def = def{ defExpr = reuseMatchedBoxes copiesOnUnbox (defExpr def) }
 
 
 boxDefGroups :: HasCallStack => DefGroups -> Unique DefGroups
@@ -112,6 +122,41 @@ boxBranch patTps expectTp (Branch patterns guards)
        let binds expr  = makeLet [DefNonRec def | def <- concat defss] expr
        bguards <- mapM (boxGuard expectTp binds) guards
        return (Branch bpatterns bguards)
+
+-- A pattern variable unboxed from a box pattern is boxed again from that same box:
+-- boxing a value type allocates, while the original box is still reachable from the matched value.
+-- Only for types that unboxing copies: for an identity box the variable and its box are one reference,
+-- and Parc would release it once for each.
+-- Only for a variable that is not matched further: Parc gives the fields of a nested match their own references,
+-- which assumes the box is not used again.
+reuseMatchedBoxes :: (Type -> Bool) -> Expr -> Expr
+reuseMatchedBoxes copiesOnUnbox
+  = rewriteBottomUp $ \e ->
+    case e of
+      Case exprs branches
+        -> Case exprs [Branch pats (map (reuseBoxes (concatMap patReboxes pats)) guards) | Branch pats guards <- branches]
+      _ -> e
+  where
+    -- each unboxed variable with the variable that binds its box
+    patReboxes :: Pattern -> [(TName,TName)]
+    patReboxes pat
+      = case pat of
+          PatVar bname (PatCon{patConName=con, patConPatterns=[PatVar x PatWild]}) | getName con == nameBoxCon && copiesOnUnbox (typeOf x)
+            -> [(x,bname)]
+          PatVar _ sub                   -> patReboxes sub
+          PatCon{patConPatterns=pats}    -> concatMap patReboxes pats
+          _                              -> []
+
+reuseBoxes :: [(TName,TName)] -> Guard -> Guard
+reuseBoxes [] guard = guard
+reuseBoxes reboxes (Guard test expr)
+  = Guard (rewrite test) (rewrite expr)
+  where
+    rewrite = rewriteBottomUp $ \e ->
+      case e of
+        App (Var box (InfoExternal _)) [Var x _] | getName box == nameBox, Just b <- lookup x reboxes
+          -> Var b InfoNone
+        _ -> e
 
 boxGuard :: HasCallStack => BoxType -> (Expr -> Expr) -> Guard -> Unique Guard
 boxGuard expectTp binds (Guard test expr)
